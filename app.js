@@ -39,6 +39,7 @@ function authErrorText(error,mode){
  if(message.includes('invalid login credentials'))return 'Email atau kata sandi belum cocok. Periksa kembali atau buat akun baru.';
  if(message.includes('email not confirmed'))return 'Akun ini belum dapat masuk. Minta admin memeriksa pengaturan verifikasi email.';
  if(message.includes('password')&&(message.includes('weak')||message.includes('short')))return 'Kata sandi perlu sedikitnya 6 karakter.';
+ if(error?.code==='over_email_send_rate_limit'||message.includes('email rate limit exceeded'))return 'Batas email pendaftaran Supabase sudah tercapai. Minta admin mematikan Confirm email agar pendaftaran tidak mengirim email.';
  if(message.includes('rate limit'))return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
  if(message.includes('network')||message.includes('fetch'))return 'Koneksi sedang bermasalah. Periksa internet lalu coba lagi.';
  return mode==='signup'?'Pendaftaran belum berhasil. Periksa kembali data dan koneksi Anda.':'Belum bisa masuk. Periksa email dan kata sandi lalu coba lagi.';
