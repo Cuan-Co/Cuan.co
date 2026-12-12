@@ -48,3 +48,22 @@
 .logout-mini{margin-left:auto;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:#687884;font:inherit;font-size:12px;cursor:pointer}
 .logout-mini:hover{background:#edf1f4;color:#202a33}
 @media(max-width:700px){.auth-screen{padding:14px}.auth-card{max-width:460px;min-height:0;grid-template-columns:1fr;border-radius:18px}.auth-brand{min-height:195px;padding:24px 26px}.auth-brandcopy{margin:32px 0 0}.auth-brandcopy h1{font-size:25px}.auth-brandcopy p{font-size:13px}.auth-form{padding:28px 26px}.auth-brand:after{width:180px;height:180px;right:-76px;bottom:-90px}.logout-mini{font-size:11px}}
+
+/* Consistent form control sizing and alignment */
+.input,.select,textarea{display:block;box-sizing:border-box;width:100%;min-width:0;height:44px;min-height:44px;padding:10px 12px;line-height:1.35}
+textarea.input,textarea{height:auto;min-height:104px;resize:vertical}
+.formgroup{min-width:0;align-content:start;gap:7px}
+.formgroup>label{min-height:16px;margin:0;line-height:1.3}
+.formgrid{min-width:0;align-items:start}
+.formgrid>*{min-width:0}
+.toolbar{align-items:flex-end}
+.toolbar>.search{flex:1 1 260px;min-width:180px}
+.toolbar>.formgroup{flex:0 1 180px;min-width:155px}
+.toolbar>.input,.toolbar>.select{flex:0 1 180px;width:180px;min-width:155px}
+.toolbar .input,.toolbar .select{width:100%;min-width:0}
+.auth-form .formgroup label{display:block;margin:0}
+@media(max-width:760px){
+ .toolbar>.search{flex:1 1 100%;min-width:100%}
+ .toolbar>.formgroup{flex:1 1 calc(50% - 5px);min-width:calc(50% - 5px)}
+ .toolbar>.input,.toolbar>.select{flex:1 1 calc(50% - 5px);width:auto;min-width:calc(50% - 5px)}
+}
