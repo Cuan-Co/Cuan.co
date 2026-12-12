@@ -6,9 +6,10 @@ Backend ini memakai PostgreSQL terkelola Supabase. Satu usaha menjadi satu ruang
 
 1. Buat proyek Supabase baru di [supabase.com/dashboard](https://supabase.com/dashboard). Pilih region yang dekat dengan pengguna aplikasi.
 2. Buka **SQL Editor** pada proyek tersebut.
-3. Salin seluruh isi `migrations/202612120001_initial_pos_backend.sql`, jalankan, lalu periksa daftar tabel di **Table Editor**.
-4. Di **Authentication → Providers**, aktifkan Email. Buat akun admin aplikasi melalui halaman Auth atau fitur pendaftaran yang nanti disambungkan ke UI.
-5. Panggil RPC `create_business` setelah admin masuk untuk membuat ruang data usaha.
+3. Jalankan `migrations/202612120001_initial_pos_backend.sql` di SQL Editor.
+4. Jalankan `migrations/202612120002_catalog_item_policy_and_fk_indexes.sql` setelah migrasi pertama.
+5. Periksa daftar tabel di **Table Editor**. Di **Authentication → Providers**, aktifkan Email sebelum membuat akun admin.
+6. Setelah pengguna masuk, panggil RPC `create_business` untuk membuat ruang data usaha.
 
 ## Tabel yang dibuat
 
