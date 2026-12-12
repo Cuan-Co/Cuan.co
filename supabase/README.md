@@ -39,12 +39,22 @@ const { data, error } = await supabase.rpc('checkout_sale', {
 
 Daftar kasir menggunakan `add_business_cashier(p_business_id, p_email)`. Email harus sudah memiliki akun. Penyesuaian stok dicatat melalui `adjust_stock` supaya setiap perubahan memiliki jejak. Peran kasir dapat membaca katalog dan riwayat usaha serta membuat transaksi; pengelolaan katalog, biaya, pengaturan, penyesuaian stok, dan pembatalan transaksi dibatasi ke admin.
 
-## Catatan sebelum dipakai aplikasi
+## Menghubungkan UI ke Supabase
 
-Berkas aplikasi web yang ada masih prototipe: UI-nya membaca dan menyimpan data demo di `localStorage`. Backend ini sudah memiliki skema, perlindungan data, pengelolaan akun/usaha, dan RPC inti, tetapi UI belum tersambung ke proyek Supabase. Integrasi UI memerlukan URL proyek dan publishable key dari proyek milikmu serta layar masuk dan pemilihan usaha.
+UI sekarang memakai Supabase untuk pendaftaran dan masuk dengan email, memilih atau membuat usaha, serta membaca dan menyimpan katalog, transaksi, biaya, dan pengaturan. Setiap usaha dibatasi oleh Row Level Security. Transaksi dan perubahan stok memakai fungsi database agar stok diperiksa dan dicatat bersama transaksi.
 
-Publishable key boleh dipakai pada frontend jika semua tabel tetap memakai RLS. Jangan pernah memasukkan `service_role` key atau kata sandi database ke berkas web atau repository publik. Jangan gunakan data transaksi nyata sebelum alur masuk dan integrasi UI selesai.
+File `supabase-client.js` berisi URL proyek dan **publishable key**. Key ini memang dipakai oleh aplikasi web publik. Jangan pernah menaruh `service_role` key atau kata sandi database di frontend atau repository publik.
 
-GitHub Pages hanya melayani frontend statis; database dan backend ini tetap berjalan di Supabase. Paket gratis Supabase cukup untuk mulai dan saat ini mencakup database 500 MB, tetapi proyek gratis dapat dijeda setelah tidak aktif selama seminggu. Cek [harga dan batas paket terbaru](https://supabase.com/pricing) sebelum publikasi untuk penggunaan rutin.
+### Pengaturan autentikasi
 
+Di Supabase, buka **Authentication → URL Configuration**:
 
+1. Atur **Site URL** ke alamat website yang benar-benar dipakai.
+2. Tambahkan `https://kasir-bersama.github.io/**` ke **Redirect URLs**, agar verifikasi email dapat kembali ke aplikasi.
+3. Pastikan metode **Email** aktif di **Authentication → Sign In / Providers**.
+
+Aplikasi mengarahkan verifikasi pendaftaran ke alamat halaman yang sedang dibuka. Supabase hanya menggunakan alamat itu jika cocok dengan daftar Redirect URLs; jika tidak, Supabase memakai alamat fallback Site URL. Lihat [panduan Redirect URLs Supabase](https://supabase.com/docs/guides/auth/redirect-urls).
+
+Repository saat ini bernama `kasir-bersama-pos`. Jika GitHub Pages diaktifkan sebagai project site, alamatnya memakai path repository. Untuk alamat utama `https://kasir-bersama.github.io`, nama repository organisasi perlu menjadi `kasir-bersama.github.io`.
+
+GitHub Pages hanya melayani frontend statis; database dan backend berjalan di Supabase.
