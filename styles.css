@@ -67,3 +67,11 @@ textarea.input,textarea{height:auto;min-height:104px;resize:vertical}
  .toolbar>.formgroup{flex:1 1 calc(50% - 5px);min-width:calc(50% - 5px)}
  .toolbar>.input,.toolbar>.select{flex:1 1 calc(50% - 5px);width:auto;min-width:calc(50% - 5px)}
 }
+
+
+/* Kasir Bersama logo */
+.brandmark{object-fit:contain;padding:3px;background:#fff8e8!important;border:1px solid #ffffff30}
+.topname{display:flex;align-items:center;gap:10px}
+.topbrandmark{display:none}
+.auth-mark{display:block;object-fit:contain;padding:2px;background:#fff8e8;border-radius:12px}
+@media(max-width:760px){.topbrandmark{display:block;width:28px;height:28px;object-fit:contain;padding:2px;background:#fff8e8;border-radius:8px;flex:none}}
