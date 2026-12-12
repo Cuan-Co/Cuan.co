@@ -1,0 +1,181 @@
+'use strict';
+
+(() => {
+  const SUPABASE_URL = 'https://mqrgpryihdfdiogusatb.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_3r-pwFWiRl3OTkt_8W2SkQ_3zhQZB7g';
+
+  if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+    window.POSBackendError = 'Library Supabase tidak berhasil dimuat. Periksa koneksi internet lalu muat ulang halaman.';
+    return;
+  }
+
+  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+
+  function result(response) {
+    if (response.error) throw response.error;
+    return response.data;
+  }
+  function number(value) { return Number(value) || 0; }
+  function methodLabel(value) { return value === 'cash' ? 'Tunai' : 'Non-tunai'; }
+
+  async function listBusinesses(userId) {
+    const rows = result(await client.from('business_members')
+      .select('business_id, role, businesses(id, name)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true })) || [];
+    return rows.map(row => ({
+      id: row.business_id,
+      name: row.businesses && row.businesses.name ? row.businesses.name : 'Usaha',
+      role: row.role
+    }));
+  }
+
+  async function createBusiness(name) {
+    return result(await client.rpc('create_business', { p_name: name }));
+  }
+
+  async function loadBusiness(businessId) {
+    const results = await Promise.all([
+      client.from('businesses').select('id, name').eq('id', businessId).single(),
+      client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash').eq('business_id', businessId).single(),
+      client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
+      client.from('sales').select('*, sale_items(*)').eq('business_id', businessId).order('created_at', { ascending: false }).limit(1000),
+      client.from('expenses').select('*').eq('business_id', businessId).order('spent_at', { ascending: false }).limit(1000)
+    ]);
+    const business = result(results[0]);
+    const settings = result(results[1]);
+    const items = result(results[2]) || [];
+    const sales = result(results[3]) || [];
+    const expenses = result(results[4]) || [];
+
+    return {
+      business: { id: business.id, name: business.name },
+      data: {
+        settings: {
+          name: business.name,
+          tax: number(settings.tax_percent),
+          maxDiscount: number(settings.max_discount_percent),
+          opening: number(settings.opening_cash)
+        },
+        items: items.map(row => ({
+          id: row.id, code: row.code, name: row.name,
+          type: row.item_type === 'product' ? 'Barang' : 'Jasa',
+          category: row.category || 'Umum', unit: row.unit || 'unit',
+          price: number(row.price), cost: number(row.unit_cost),
+          track: !!row.tracks_stock, stock: number(row.stock_qty),
+          min: number(row.minimum_stock), active: !!row.is_active
+        })),
+        sales: sales.map(row => ({
+          id: row.sale_number, dbId: row.id, date: row.created_at,
+          method: methodLabel(row.payment_method), subtotal: number(row.subtotal),
+          discount: number(row.discount), tax: number(row.tax), total: number(row.total),
+          received: number(row.amount_received), change: number(row.change_due),
+          status: row.status === 'completed' ? 'Selesai' : 'Dibatalkan',
+          reason: row.cancellation_reason || '',
+          items: (row.sale_items || []).map(line => ({
+            id: line.catalog_item_id || line.id, name: line.item_name,
+            type: line.item_type === 'product' ? 'Barang' : 'Jasa',
+            unit: line.unit, qty: number(line.quantity), price: number(line.unit_price),
+            cost: number(line.unit_cost), line: number(line.line_total),
+            track: !!line.tracks_stock
+          }))
+        })),
+        expenses: expenses.map(row => ({
+          id: row.id, date: row.spent_at, category: row.category,
+          description: row.description, amount: number(row.amount),
+          method: methodLabel(row.payment_method)
+        }))
+      }
+    };
+  }
+
+  async function saveItem(businessId, next, previous) {
+    const track = !!next.track && next.type === 'Barang';
+    const values = {
+      code: next.code, name: next.name,
+      item_type: next.type === 'Barang' ? 'product' : 'service',
+      category: next.category, unit: next.unit,
+      price: next.price, unit_cost: next.cost,
+      tracks_stock: track, minimum_stock: track ? next.min : 0,
+      is_active: next.active
+    };
+    if (!previous) {
+      const row = result(await client.from('catalog_items')
+        .insert({ ...values, business_id: businessId, stock_qty: 0 })
+        .select('id').single());
+      if (track && next.stock > 0) {
+        result(await client.rpc('adjust_stock', {
+          p_business_id: businessId, p_item_id: row.id,
+          p_new_quantity: next.stock, p_note: 'Stok awal'
+        }));
+      }
+      return row.id;
+    }
+
+    const needsStockChange = (previous.track && !track && previous.stock !== 0)
+      || (track && (!previous.track || Number(previous.stock) !== Number(next.stock)));
+    if (needsStockChange && !previous.active) {
+      throw new Error('Aktifkan item terlebih dahulu sebelum mengubah stoknya.');
+    }
+    if (previous.track && !track && previous.stock !== 0) {
+      result(await client.rpc('adjust_stock', {
+        p_business_id: businessId, p_item_id: previous.id,
+        p_new_quantity: 0, p_note: 'Pelacakan stok dinonaktifkan'
+      }));
+    }
+    result(await client.from('catalog_items').update(values)
+      .eq('business_id', businessId).eq('id', previous.id));
+    if (track && Number(previous.stock) !== Number(next.stock)) {
+      result(await client.rpc('adjust_stock', {
+        p_business_id: businessId, p_item_id: previous.id,
+        p_new_quantity: next.stock, p_note: 'Penyesuaian stok dari katalog'
+      }));
+    }
+    return previous.id;
+  }
+
+  async function setItemActive(businessId, itemId, active) {
+    return result(await client.from('catalog_items').update({ is_active: active })
+      .eq('business_id', businessId).eq('id', itemId));
+  }
+
+  async function checkout(businessId, lines, discount, method, received) {
+    return result(await client.rpc('checkout_sale', {
+      p_business_id: businessId,
+      p_lines: lines.map(line => ({ item_id: line.id, quantity: line.qty })),
+      p_discount: discount,
+      p_payment_method: method === 'Tunai' ? 'cash' : 'non_cash',
+      p_amount_received: method === 'Tunai' ? received : 0
+    }));
+  }
+
+  async function cancelSale(saleId, reason) {
+    return result(await client.rpc('cancel_sale', { p_sale_id: saleId, p_reason: reason }));
+  }
+
+  async function addExpense(businessId, userId, expense) {
+    return result(await client.from('expenses').insert({
+      business_id: businessId, created_by: userId,
+      category: expense.category || 'Operasional',
+      description: expense.description, amount: expense.amount,
+      payment_method: expense.method === 'Tunai' ? 'cash' : 'non_cash',
+      spent_at: new Date(expense.date + 'T12:00:00+07:00').toISOString()
+    }));
+  }
+
+  async function saveSettings(businessId, settings) {
+    result(await client.from('businesses').update({ name: settings.name }).eq('id', businessId));
+    return result(await client.from('business_settings').update({
+      tax_percent: settings.tax,
+      max_discount_percent: settings.maxDiscount,
+      opening_cash: settings.opening
+    }).eq('business_id', businessId));
+  }
+
+  window.POSBackend = Object.freeze({
+    client, listBusinesses, createBusiness, loadBusiness, saveItem,
+    setItemActive, checkout, cancelSale, addExpense, saveSettings
+  });
+})();
