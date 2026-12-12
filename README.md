@@ -1,27 +1,23 @@
 # Kasir Bersama POS
 
-Aplikasi web Point of Sale umum untuk mencatat penjualan barang dan jasa. Folder ini berisi frontend prototipe dan fondasi backend Supabase.
+Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend menggunakan Supabase untuk login, penyimpanan data, dan pembatasan akses berdasarkan peran.
 
-**Slug repository yang dipilih:** `kasir-bersama-pos`
+## Fitur
 
-## Frontend prototipe
+- Katalog barang dan jasa, kasir, struk, pembatalan transaksi, biaya, laporan, dan pengaturan usaha.
+- Pendaftaran akun kasir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
+- Menu **Manajemen pengguna** untuk menyetujui pendaftar dan mengatur peran admin atau kasir.
+- Menu operasional selain kasir hanya tersedia untuk admin.
+- Data transaksi dan stok disimpan di Supabase dengan Row Level Security.
 
-- Katalog barang/jasa, keranjang, pembayaran, struk, pembatalan transaksi, biaya, laporan, dan pengaturan.
-- Saat ini frontend menyimpan data demo di `localStorage`, sehingga belum tersinkron antar perangkat atau pengguna.
-- Github Pages dapat menayangkan frontend statis dari root repository.
+## Menyiapkan backend
 
-## Backend
+Ikuti petunjuk di [`supabase/README.md`](supabase/README.md) untuk menyiapkan proyek, menjalankan migrasi, dan mengatur login.
 
-Skema PostgreSQL Supabase, login dan peran pengguna, pembatasan data per usaha dengan Row Level Security, serta fungsi transaksi ada di folder [`supabase`](supabase/README.md). Backend sudah disiapkan tetapi belum tersambung ke UI prototipe. Ikuti panduan di sana untuk membuat proyek dan menjalankan migrasi.
-
-GitHub Pages tidak menjalankan server backend; Supabase menjadi layanan database dan backend terpisah. Paket gratis Supabase dapat digunakan untuk mulai, dengan batas pemakaian dan kemungkinan proyek dijeda saat tidak aktif. [Lihat paket Supabase](https://supabase.com/pricing).
+File `supabase-client.js` berisi URL proyek dan publishable key yang dipakai frontend. Jangan menaruh `service_role` key atau kata sandi database di repository.
 
 ## Publikasi GitHub Pages
 
-Setelah repository tersedia, buka **Settings → Pages**, pilih **Deploy from a branch**, branch `main`, folder `/(root)`, lalu simpan. Dokumentasi: [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site).
+Buka **Settings → Pages**, pilih **Deploy from a branch**, lalu pilih branch `main` dan folder `/(root)`. GitHub Pages hanya melayani frontend; Supabase menyediakan autentikasi, database, dan backend.
 
-## Batasan yang masih ada
-
-Sebelum UI dihubungkan ke Supabase, aplikasi hanya demo lokal per browser. Pembayaran non-tunai hanya dicatat manual; aplikasi tidak memverifikasi transfer atau QR.
-
-
+Pembayaran non-tunai dicatat manual; aplikasi tidak memverifikasi transfer atau pembayaran QR.

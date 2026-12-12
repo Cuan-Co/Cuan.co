@@ -75,3 +75,7 @@ textarea.input,textarea{height:auto;min-height:104px;resize:vertical}
 .topbrandmark{display:none}
 .auth-mark{display:block;object-fit:contain;padding:2px;background:#fff8e8;border-radius:12px}
 @media(max-width:760px){.topbrandmark{display:block;width:28px;height:28px;object-fit:contain;padding:2px;background:#fff8e8;border-radius:8px;flex:none}}
+.user-management{display:grid;gap:16px}
+.user-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.role-select{width:auto;min-width:108px;padding:7px 9px}
+.auth-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
