@@ -3,7 +3,7 @@
 (() => {
   const bucketName = 'catalog-item-images';
   const fallbackSoapPhoto = 'assets/sabun.png';
-  const maxImageBytes = 5 * 1024 * 1024;
+  const maxImageBytes = 3 * 1024 * 1024;
   const allowedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
   const backend = window.POSBackend;
   if (!backend?.client) return;
@@ -46,7 +46,7 @@
       const name = card.querySelector('.itemname')?.textContent.trim() || '';
       const item = loadedItems.find(candidate => candidate.id === card.dataset.product);
       const src = photoFor(item || { name });
-      const placeholder = card.querySelector('.symbol');
+      const placeholder = card.querySelector('span.symbol');
       if (src && placeholder) placeholder.replaceWith(makeImage(src, 'symbol symbol-photo', `Foto ${name}`));
     });
 
@@ -96,7 +96,7 @@
 
     const help = document.createElement('div');
     help.className = 'hint';
-    help.textContent = 'Pilih JPG, PNG, atau WebP. Ukuran maksimal 5 MB.';
+    help.textContent = 'Pilih JPG, PNG, atau WebP. Ukuran maksimal 3 MB.';
 
     field.append(label, preview, input, help);
 
@@ -125,7 +125,7 @@
       }
       if (file.size > maxImageBytes) {
         input.value = '';
-        showImageToast('Ukuran gambar melebihi 5 MB.');
+        showImageToast('Ukuran gambar melebihi 3 MB.');
         return;
       }
       if (removeCheckbox) removeCheckbox.checked = false;
@@ -165,7 +165,7 @@
       const file = form?.querySelector('[name="productImage"]')?.files?.[0] || null;
       const removeImage = !!form?.querySelector('[name="removeImage"]')?.checked;
       if (file && (!allowedImageTypes.has(file.type) || file.size > maxImageBytes)) {
-        throw new Error('Pilih gambar JPG, PNG, atau WebP dengan ukuran maksimal 5 MB.');
+        throw new Error('Pilih gambar JPG, PNG, atau WebP dengan ukuran maksimal 3 MB.');
       }
 
       const itemId = await originalSaveItem(businessId, next, previous);
