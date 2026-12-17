@@ -1,0 +1,4 @@
+.itemidentity{display:flex;align-items:center;gap:10px}
+.itemidentity>div{min-width:0}
+.catalog-photo{width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none;background:#f8f8f6}
+.symbol-photo{object-fit:cover}
