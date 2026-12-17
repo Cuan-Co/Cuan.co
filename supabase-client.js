@@ -65,7 +65,8 @@
           category: row.category || 'Umum', unit: row.unit || 'unit',
           price: number(row.price), cost: number(row.unit_cost),
           track: !!row.tracks_stock, stock: number(row.stock_qty),
-          min: number(row.minimum_stock), active: !!row.is_active
+          min: number(row.minimum_stock), active: !!row.is_active,
+          imagePath: row.image_path || ''
         })),
         sales: sales.map(row => ({
           id: row.sale_number, dbId: row.id, date: row.created_at,
