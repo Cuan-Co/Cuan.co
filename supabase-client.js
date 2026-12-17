@@ -18,7 +18,7 @@
     return response.data;
   }
   function number(value) { return Number(value) || 0; }
-  function methodLabel(value) { return value === 'cash' ? 'Tunai' : 'Non-tunai'; }
+  function methodLabel(value) { return value === 'cash' ? 'Tunai' : value === 'qris' ? 'QRIS' : 'Non-tunai'; }
 
   async function listBusinesses(userId) {
     const rows = result(await client.from('business_members')
@@ -39,16 +39,25 @@
   async function loadBusiness(businessId) {
     const results = await Promise.all([
       client.from('businesses').select('id, name').eq('id', businessId).single(),
-      client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash').eq('business_id', businessId).single(),
+      client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path').eq('business_id', businessId).single(),
       client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
       client.from('sales').select('*, sale_items(*)').eq('business_id', businessId).order('created_at', { ascending: false }).limit(1000),
       client.from('expenses').select('*').eq('business_id', businessId).order('spent_at', { ascending: false }).limit(1000)
     ]);
+    if (results[1].error && /qris_image_path/i.test(results[1].error.message || '')) {
+      results[1] = await client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash').eq('business_id', businessId).single();
+    }
     const business = result(results[0]);
     const settings = result(results[1]);
     const items = result(results[2]) || [];
     const sales = result(results[3]) || [];
     const expenses = result(results[4]) || [];
+    let qrisImageUrl = '';
+    if (settings.qris_image_path) {
+      const signedImage = await client.storage.from('catalog-item-images').createSignedUrl(settings.qris_image_path, 86400);
+      if (signedImage.error) console.warn('Gambar QRIS belum dapat dimuat.', signedImage.error);
+      else qrisImageUrl = signedImage.data?.signedUrl || '';
+    }
 
     return {
       business: { id: business.id, name: business.name },
@@ -57,7 +66,9 @@
           name: business.name,
           tax: number(settings.tax_percent),
           maxDiscount: number(settings.max_discount_percent),
-          opening: number(settings.opening_cash)
+          opening: number(settings.opening_cash),
+          qrisImagePath: settings.qris_image_path || '',
+          qrisImageUrl
         },
         items: items.map(row => ({
           id: row.id, code: row.code, name: row.name,
@@ -147,7 +158,7 @@
       p_business_id: businessId,
       p_lines: lines.map(line => ({ item_id: line.id, quantity: line.qty })),
       p_discount: discount,
-      p_payment_method: method === 'Tunai' ? 'cash' : 'non_cash',
+      p_payment_method: method === 'Tunai' ? 'cash' : method === 'QRIS' ? 'qris' : 'non_cash',
       p_amount_received: method === 'Tunai' ? received : 0
     }));
   }
@@ -167,12 +178,56 @@
   }
 
   async function saveSettings(businessId, settings) {
-    result(await client.from('businesses').update({ name: settings.name }).eq('id', businessId));
-    return result(await client.from('business_settings').update({
-      tax_percent: settings.tax,
-      max_discount_percent: settings.maxDiscount,
-      opening_cash: settings.opening
-    }).eq('business_id', businessId));
+    const previous = result(await client.from('business_settings').select('qris_image_path').eq('business_id', businessId).single());
+    const oldPath = previous.qris_image_path || '';
+    let qrisImagePath = oldPath;
+    let uploadedPath = '';
+    const file = settings.qrisImageFile || null;
+    if (file) {
+      const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+      if (!extensions[file.type] || file.size > 3 * 1024 * 1024) {
+        throw new Error('Pilih gambar QRIS JPG, PNG, atau WebP dengan ukuran maksimal 3 MB.');
+      }
+      const path = `${businessId}/qris/${crypto.randomUUID()}.${extensions[file.type]}`;
+      const upload = await client.storage.from('catalog-item-images').upload(path, file, {
+        cacheControl: '31536000', contentType: file.type, upsert: false
+      });
+      if (upload.error) throw upload.error;
+      qrisImagePath = path;
+      uploadedPath = path;
+    } else if (settings.removeQrisImage) {
+      qrisImagePath = '';
+    }
+
+    try {
+      result(await client.from('businesses').update({ name: settings.name }).eq('id', businessId));
+      result(await client.from('business_settings').update({
+        tax_percent: settings.tax,
+        max_discount_percent: settings.maxDiscount,
+        opening_cash: settings.opening,
+        qris_image_path: qrisImagePath || null
+      }).eq('business_id', businessId));
+    } catch (error) {
+      if (uploadedPath) {
+        try {
+          const cleanup = await client.storage.from('catalog-item-images').remove([uploadedPath]);
+          if (cleanup.error) console.warn('Gambar QRIS yang gagal disimpan belum dapat dibersihkan.', cleanup.error);
+        } catch (cleanupError) {
+          console.warn('Gambar QRIS yang gagal disimpan belum dapat dibersihkan.', cleanupError);
+        }
+      }
+      throw error;
+    }
+
+    if (oldPath && oldPath !== qrisImagePath) {
+      try {
+        const removal = await client.storage.from('catalog-item-images').remove([oldPath]);
+        if (removal.error) console.warn('Gambar QRIS lama belum dapat dibersihkan.', removal.error);
+      } catch (error) {
+        console.warn('Gambar QRIS lama belum dapat dibersihkan.', error);
+      }
+    }
+    return true;
   }
 
   window.POSBackend = Object.freeze({

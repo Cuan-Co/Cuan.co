@@ -10,9 +10,13 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 4. Jalankan `migrations/202612120002_catalog_item_policy_and_fk_indexes.sql`.
 5. Jalankan `migrations/202612120003_registration_approval_and_user_management.sql`.
 6. Jalankan `migrations/202612160001_cashier_own_sale_receipts.sql`.
-7. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+7. Jalankan `migrations/202612170001_catalog_item_images.sql`.
+8. Jalankan `migrations/202612170002_catalog_item_images_3mb.sql`.
+9. Jalankan `migrations/202612170003_qris_static_checkout.sql`.
+10. Jalankan `migrations/202612170004_qris_checkout_role_schema_fix.sql`.
+11. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
-Migration 003 dan 004 sudah diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
+Migration 003–005 serta migrasi QRIS dan perbaikan checkout sudah diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
 
 ## Pendaftaran dan akses
 
@@ -43,5 +47,7 @@ Jika email sudah terdaftar, halaman akan menyarankan pengguna masuk dengan akun 
 UI memakai Supabase untuk pendaftaran, masuk, memilih usaha, serta membaca dan menyimpan katalog, transaksi, biaya, dan pengaturan. Setiap usaha dibatasi oleh Row Level Security. Transaksi dan perubahan stok memakai fungsi database agar stok diperiksa dan dicatat bersama transaksi.
 
 File `supabase-client.js` berisi URL proyek dan **publishable key** untuk frontend publik. Jangan menaruh `service_role` key atau kata sandi database di frontend atau repository.
+
+Admin mengatur QRIS statis di menu **Pengaturan** dengan mengunggah gambar QRIS merchant. Gambar disimpan di bucket privat dan hanya anggota usaha yang dapat membacanya. Kasir tetap perlu memastikan dana masuk secara manual; transaksi QRIS dinamis dan verifikasi otomatis memerlukan integrasi payment gateway.
 
 GitHub Pages hanya melayani frontend statis. Database dan backend berjalan di Supabase.

@@ -5,6 +5,7 @@ Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend me
 ## Fitur
 
 - Katalog barang dan jasa, kasir, struk, pembatalan transaksi, biaya, laporan, dan pengaturan usaha.
+- Pembayaran tunai dan QRIS statis per usaha. Admin mengunggah gambar QRIS dari pengaturan; kasir memeriksa dana masuk sebelum mengonfirmasi transaksi.
 - Pendaftaran akun kasir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
 - Menu **Manajemen pengguna** untuk menyetujui pendaftar dan mengatur peran admin atau kasir.
 - Menu operasional selain kasir hanya tersedia untuk admin.
@@ -20,4 +21,4 @@ File `supabase-client.js` berisi URL proyek dan publishable key yang dipakai fro
 
 Buka **Settings → Pages**, pilih **Deploy from a branch**, lalu pilih branch `main` dan folder `/(root)`. GitHub Pages hanya melayani frontend; Supabase menyediakan autentikasi, database, dan backend.
 
-Pembayaran non-tunai dicatat manual; aplikasi tidak memverifikasi transfer atau pembayaran QR.
+QRIS memakai gambar statis milik merchant dan konfirmasi manual. Aplikasi belum terhubung ke payment gateway untuk membuat QRIS dinamis atau memverifikasi pembayaran otomatis.

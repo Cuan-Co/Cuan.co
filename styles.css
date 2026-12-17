@@ -79,3 +79,11 @@ textarea.input,textarea{height:auto;min-height:104px;resize:vertical}
 .user-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .role-select{width:auto;min-width:108px;padding:7px 9px}
 .auth-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.qris-settings-preview{display:grid;justify-items:start;gap:10px}
+.qris-preview{display:block;width:min(100%,220px);max-height:220px;object-fit:contain;padding:8px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.qris-payment{display:grid;justify-items:center;gap:13px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#f8fafb;text-align:center}
+.qris-checkout-image{display:block;width:min(100%,260px);max-height:260px;object-fit:contain;padding:8px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.qris-instructions{display:grid;gap:4px;max-width:430px;color:var(--muted)}
+.qris-instructions b{font-size:15px;color:var(--text)}
+.qris-confirm{display:flex;align-items:center;gap:8px;font-weight:650}
+.qris-confirm input{margin:0}
