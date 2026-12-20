@@ -14,7 +14,8 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 8. Jalankan `migrations/202612170002_catalog_item_images_3mb.sql`.
 9. Jalankan `migrations/202612170003_qris_static_checkout.sql`.
 10. Jalankan `migrations/202612170004_qris_checkout_role_schema_fix.sql`.
-11. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+11. Jalankan `migrations/202612200001_catalog_item_delete_permission.sql`.
+12. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Migration 003–005 serta migrasi QRIS dan perbaikan checkout sudah diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
 

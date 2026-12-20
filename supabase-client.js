@@ -153,6 +153,11 @@
       .eq('business_id', businessId).eq('id', itemId));
   }
 
+  async function deleteItem(businessId, itemId) {
+    return result(await client.from('catalog_items').delete()
+      .eq('business_id', businessId).eq('id', itemId));
+  }
+
   async function checkout(businessId, lines, discount, method, received) {
     return result(await client.rpc('checkout_sale', {
       p_business_id: businessId,
@@ -232,6 +237,6 @@
 
   window.POSBackend = Object.freeze({
     client, listBusinesses, createBusiness, loadBusiness, saveItem,
-    setItemActive, checkout, cancelSale, addExpense, saveSettings
+    setItemActive, deleteItem, checkout, cancelSale, addExpense, saveSettings
   });
 })();

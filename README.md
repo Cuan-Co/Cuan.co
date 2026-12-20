@@ -1,10 +1,11 @@
-# Kasir Bersama POS
+# Cuan.Co POS
 
 Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend menggunakan Supabase untuk login, penyimpanan data, dan pembatasan akses berdasarkan peran.
 
 ## Fitur
 
 - Katalog barang dan jasa, kasir, struk, pembatalan transaksi, biaya, laporan, dan pengaturan usaha.
+- Admin dapat menghapus barang atau jasa; transaksi lama tetap menyimpan rinciannya. Item dengan riwayat stok perlu dinonaktifkan.
 - Pembayaran tunai dan QRIS statis per usaha. Admin mengunggah gambar QRIS dari pengaturan; kasir memeriksa dana masuk sebelum mengonfirmasi transaksi.
 - Pendaftaran akun kasir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
 - Menu **Manajemen pengguna** untuk menyetujui pendaftar dan mengatur peran admin atau kasir.
