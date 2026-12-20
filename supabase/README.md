@@ -15,9 +15,10 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 9. Jalankan `migrations/202612170003_qris_static_checkout.sql`.
 10. Jalankan `migrations/202612170004_qris_checkout_role_schema_fix.sql`.
 11. Jalankan `migrations/202612200001_catalog_item_delete_permission.sql`.
-12. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+12. Jalankan `migrations/20261220072342_custom_receipt_settings.sql`.
+13. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
-Migration 003–005 serta migrasi QRIS dan perbaikan checkout sudah diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
+Migrasi persetujuan pengguna, gambar katalog, QRIS, penghapusan item, dan pengaturan struk perlu diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
 
 ## Pendaftaran dan akses
 
@@ -50,5 +51,7 @@ UI memakai Supabase untuk pendaftaran, masuk, memilih usaha, serta membaca dan m
 File `supabase-client.js` berisi URL proyek dan **publishable key** untuk frontend publik. Jangan menaruh `service_role` key atau kata sandi database di frontend atau repository.
 
 Admin mengatur QRIS statis di menu **Pengaturan** dengan mengunggah gambar QRIS merchant. Gambar disimpan di bucket privat dan hanya anggota usaha yang dapat membacanya. Kasir tetap perlu memastikan dana masuk secara manual; transaksi QRIS dinamis dan verifikasi otomatis memerlukan integrasi payment gateway.
+
+Admin juga mengatur struk di menu **Pengaturan**: logo, slogan, alamat, nomor telepon, pesan penutup, serta tampilan nama kasir dan waktu transaksi. Migrasi `20261220072342_custom_receipt_settings.sql` menyimpan pengaturan struk dan nama kasir di Supabase.
 
 GitHub Pages hanya melayani frontend statis. Database dan backend berjalan di Supabase.

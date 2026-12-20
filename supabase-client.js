@@ -39,11 +39,14 @@
   async function loadBusiness(businessId) {
     const results = await Promise.all([
       client.from('businesses').select('id, name').eq('id', businessId).single(),
-      client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path').eq('business_id', businessId).single(),
+      client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date').eq('business_id', businessId).single(),
       client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
       client.from('sales').select('*, sale_items(*)').eq('business_id', businessId).order('created_at', { ascending: false }).limit(1000),
       client.from('expenses').select('*').eq('business_id', businessId).order('spent_at', { ascending: false }).limit(1000)
     ]);
+    if (results[1].error && /receipt_(logo_path|tagline|address|phone|footer|show_cashier|show_date)/i.test(results[1].error.message || '')) {
+      results[1] = await client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path').eq('business_id', businessId).single();
+    }
     if (results[1].error && /qris_image_path/i.test(results[1].error.message || '')) {
       results[1] = await client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash').eq('business_id', businessId).single();
     }
@@ -58,6 +61,12 @@
       if (signedImage.error) console.warn('Gambar QRIS belum dapat dimuat.', signedImage.error);
       else qrisImageUrl = signedImage.data?.signedUrl || '';
     }
+    let receiptLogoUrl = '';
+    if (settings.receipt_logo_path) {
+      const signedImage = await client.storage.from('catalog-item-images').createSignedUrl(settings.receipt_logo_path, 86400);
+      if (signedImage.error) console.warn('Logo struk belum dapat dimuat.', signedImage.error);
+      else receiptLogoUrl = signedImage.data?.signedUrl || '';
+    }
 
     return {
       business: { id: business.id, name: business.name },
@@ -68,7 +77,15 @@
           maxDiscount: number(settings.max_discount_percent),
           opening: number(settings.opening_cash),
           qrisImagePath: settings.qris_image_path || '',
-          qrisImageUrl
+          qrisImageUrl,
+          receiptLogoPath: settings.receipt_logo_path || '',
+          receiptLogoUrl,
+          receiptTagline: settings.receipt_tagline || '',
+          receiptAddress: settings.receipt_address || '',
+          receiptPhone: settings.receipt_phone || '',
+          receiptFooter: settings.receipt_footer || 'Terima kasih telah berbelanja!',
+          receiptShowCashier: settings.receipt_show_cashier !== false,
+          receiptShowDate: settings.receipt_show_date !== false
         },
         items: items.map(row => ({
           id: row.id, code: row.code, name: row.name,
@@ -80,7 +97,7 @@
           imagePath: row.image_path || ''
         })),
         sales: sales.map(row => ({
-          id: row.sale_number, dbId: row.id, date: row.created_at,
+          id: row.sale_number, dbId: row.id, date: row.created_at, cashierName: row.cashier_name || '', createdBy: row.created_by,
           method: methodLabel(row.payment_method), subtotal: number(row.subtotal),
           discount: number(row.discount), tax: number(row.tax), total: number(row.total),
           received: number(row.amount_received), change: number(row.change_due),
@@ -183,25 +200,50 @@
   }
 
   async function saveSettings(businessId, settings) {
-    const previous = result(await client.from('business_settings').select('qris_image_path').eq('business_id', businessId).single());
-    const oldPath = previous.qris_image_path || '';
-    let qrisImagePath = oldPath;
-    let uploadedPath = '';
-    const file = settings.qrisImageFile || null;
-    if (file) {
-      const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-      if (!extensions[file.type] || file.size > 3 * 1024 * 1024) {
-        throw new Error('Pilih gambar QRIS JPG, PNG, atau WebP dengan ukuran maksimal 3 MB.');
+    const previous = result(await client.from('business_settings').select('qris_image_path, receipt_logo_path').eq('business_id', businessId).single());
+    const oldQrisPath = previous.qris_image_path || '';
+    const oldReceiptLogoPath = previous.receipt_logo_path || '';
+    let qrisImagePath = oldQrisPath;
+    let receiptLogoPath = oldReceiptLogoPath;
+    const uploadedPaths = [];
+    const cleanupUploads = async () => {
+      if (!uploadedPaths.length) return;
+      try {
+        const cleanup = await client.storage.from('catalog-item-images').remove(uploadedPaths);
+        if (cleanup.error) console.warn('Gambar yang gagal disimpan belum dapat dibersihkan.', cleanup.error);
+      } catch (cleanupError) {
+        console.warn('Gambar yang gagal disimpan belum dapat dibersihkan.', cleanupError);
       }
+    };
+    const file = settings.qrisImageFile || null;
+    const logoFile = settings.receiptLogoFile || null;
+    const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    for (const [image, label] of [[file, 'QRIS'], [logoFile, 'logo struk']]) {
+      if (image && (!extensions[image.type] || image.size > 3 * 1024 * 1024)) {
+        throw new Error(`Pilih gambar ${label} JPG, PNG, atau WebP dengan ukuran maksimal 3 MB.`);
+      }
+    }
+    if (file) {
       const path = `${businessId}/qris/${crypto.randomUUID()}.${extensions[file.type]}`;
       const upload = await client.storage.from('catalog-item-images').upload(path, file, {
         cacheControl: '31536000', contentType: file.type, upsert: false
       });
-      if (upload.error) throw upload.error;
+      if (upload.error) { await cleanupUploads(); throw upload.error; }
       qrisImagePath = path;
-      uploadedPath = path;
+      uploadedPaths.push(path);
     } else if (settings.removeQrisImage) {
       qrisImagePath = '';
+    }
+    if (logoFile) {
+      const path = `${businessId}/receipt/${crypto.randomUUID()}.${extensions[logoFile.type]}`;
+      const upload = await client.storage.from('catalog-item-images').upload(path, logoFile, {
+        cacheControl: '31536000', contentType: logoFile.type, upsert: false
+      });
+      if (upload.error) { await cleanupUploads(); throw upload.error; }
+      receiptLogoPath = path;
+      uploadedPaths.push(path);
+    } else if (settings.removeReceiptLogo) {
+      receiptLogoPath = '';
     }
 
     try {
@@ -210,26 +252,27 @@
         tax_percent: settings.tax,
         max_discount_percent: settings.maxDiscount,
         opening_cash: settings.opening,
-        qris_image_path: qrisImagePath || null
+        qris_image_path: qrisImagePath || null,
+        receipt_logo_path: receiptLogoPath || null,
+        receipt_tagline: settings.receiptTagline,
+        receipt_address: settings.receiptAddress,
+        receipt_phone: settings.receiptPhone,
+        receipt_footer: settings.receiptFooter,
+        receipt_show_cashier: settings.receiptShowCashier,
+        receipt_show_date: settings.receiptShowDate
       }).eq('business_id', businessId));
     } catch (error) {
-      if (uploadedPath) {
-        try {
-          const cleanup = await client.storage.from('catalog-item-images').remove([uploadedPath]);
-          if (cleanup.error) console.warn('Gambar QRIS yang gagal disimpan belum dapat dibersihkan.', cleanup.error);
-        } catch (cleanupError) {
-          console.warn('Gambar QRIS yang gagal disimpan belum dapat dibersihkan.', cleanupError);
-        }
-      }
+      await cleanupUploads();
       throw error;
     }
 
-    if (oldPath && oldPath !== qrisImagePath) {
+    const oldPaths = [oldQrisPath && oldQrisPath !== qrisImagePath ? oldQrisPath : '', oldReceiptLogoPath && oldReceiptLogoPath !== receiptLogoPath ? oldReceiptLogoPath : ''].filter(Boolean);
+    if (oldPaths.length) {
       try {
-        const removal = await client.storage.from('catalog-item-images').remove([oldPath]);
-        if (removal.error) console.warn('Gambar QRIS lama belum dapat dibersihkan.', removal.error);
+        const removal = await client.storage.from('catalog-item-images').remove(oldPaths);
+        if (removal.error) console.warn('Gambar pengaturan lama belum dapat dibersihkan.', removal.error);
       } catch (error) {
-        console.warn('Gambar QRIS lama belum dapat dibersihkan.', error);
+        console.warn('Gambar pengaturan lama belum dapat dibersihkan.', error);
       }
     }
     return true;
