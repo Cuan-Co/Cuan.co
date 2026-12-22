@@ -5,7 +5,7 @@ Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend me
 ## Fitur
 
 - Katalog barang dan jasa, kasir, struk yang dapat disesuaikan dari menu Pengaturan, pembatalan transaksi, biaya, dan laporan.
-- Admin dapat menghapus barang atau jasa; transaksi lama tetap menyimpan rinciannya. Item dengan riwayat stok perlu dinonaktifkan.
+- Admin dapat menghapus barang atau jasa dari katalog. Item dengan riwayat stok diarsipkan agar riwayat stok dan pembatalan transaksi tetap berfungsi.
 - Pembayaran tunai dan QRIS statis per usaha. Admin mengunggah gambar QRIS dari pengaturan; kasir memeriksa dana masuk sebelum mengonfirmasi transaksi.
 - Pendaftaran akun kasir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
 - Menu **Manajemen pengguna** untuk menyetujui pendaftar dan mengatur peran admin atau kasir.

@@ -114,7 +114,21 @@ async function doCheckout(form){
 }
 async function cancelSale(id){const sale=data.sales.find(x=>x.id===id);if(!sale||sale.status!=='Selesai')return;const why=prompt('Alasan membatalkan '+id+':');if(why===null)return;if(!why.trim()){toast('Alasan pembatalan wajib diisi.','error');return;}try{await window.POSBackend.cancelSale(sale.dbId,why.trim());await refreshBusinessData();render();toast('Transaksi dibatalkan; stok dipulihkan.');}catch(error){toast(error.message||'Transaksi tidak dapat dibatalkan.','error');}}
 function exportJSON(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=`kasir-pos-data-${today()}.json`;a.click();URL.revokeObjectURL(a.href);toast('Data berhasil diekspor.');}
-async function deleteItem(id){const entry=item(id);if(!entry)return;if(!confirm(`Hapus "${entry.name}" dari katalog? Riwayat transaksi tetap tersimpan. Item dengan riwayat stok tidak bisa dihapus.`))return;try{await window.POSBackend.deleteItem(currentBusiness.id,entry.id);cart=cart.filter(line=>line.id!==id);await refreshBusinessData();render();toast('Item dihapus dari katalog.');}catch(error){const hasStockHistory=error.code==='23503'||/stock_movements/i.test(error.message||'');toast(hasStockHistory?'Item memiliki riwayat stok. Nonaktifkan item agar tidak muncul di kasir.':error.message||'Item gagal dihapus.','error');}}
+async function deleteItem(id){
+ const entry=item(id);
+ if(!entry||!confirm(`Hapus "${entry.name}" dari katalog? Riwayat stok dan transaksi tetap tersimpan.`))return;
+ try{
+  await window.POSBackend.deleteItem(currentBusiness.id,entry.id);
+  await refreshBusinessData();
+  if(item(id)){
+   toast('Item gagal dihapus. Periksa akses admin usaha.','error');
+   return;
+  }
+  cart=cart.filter(line=>line.id!==id);
+  render();
+  toast('Item dihapus dari katalog.');
+ }catch(error){toast(error.message||'Item gagal dihapus.','error');}
+}
 function searchProducts(){let q=$('#search')?.value||'';search=q;let grid=$('.catalog');if(!grid)return;let shown=data.items.filter(i=>i.active&&(cat==='Semua'||i.category===cat)&&`${i.name} ${i.code} ${i.category} ${i.type}`.toLowerCase().includes(q.toLowerCase()));grid.innerHTML=shown.map(i=>`<button class="itemcard" data-product="${i.id}" ${i.type==='Barang'&&i.track&&i.stock<=0?'disabled':''}><span class="kind">${esc(i.type)}</span><span class="symbol">${esc(i.name.slice(0,1).toUpperCase())}</span><span class="itemname">${esc(i.name)}</span><span class="itemsub">${esc(i.category)} · ${esc(i.unit)}</span><span class="itemprice">${cash(i.price)}</span>${i.track?`<span class="itemsub">Stok ${i.stock} ${esc(i.unit)}</span>`:''}</button>`).join('')||'<div class="card empty" style="grid-column:1/-1"><strong>Item tidak ditemukan</strong></div>';}
 function filterItemRows(){let q=($('#itemsearch')?.value||'').toLowerCase(),t=$('#itemfilter')?.value||'Semua';$$('[data-row]').forEach(r=>r.style.display=(!q||r.dataset.q.includes(q))&&(t==='Semua'||r.dataset.type===t)?'':'none');}
 
