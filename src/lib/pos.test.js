@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { cartProblem, cartTotals, changeQuantity, daySummary, isLowStock, lastSevenDays, periodReport } from './pos.js';
+
+const rice = { id: 'a', name: 'Beras', type: 'Barang', price: 10000, track: true, stock: 2, min: 2, active: true };
+const ironing = { id: 'b', name: 'Setrika', type: 'Jasa', price: 25000, track: false, stock: 0, min: 0, active: true };
+const items = [rice, ironing];
+
+describe('cartTotals', () => {
+  const cart = [{ id: 'a', qty: 2 }, { id: 'b', qty: 0.5 }];
+  it('applies discount before tax', () => {
+    expect(cartTotals(cart, items, 2500, { tax: 10, maxDiscount: 100 }))
+      .toEqual({ subtotal: 32500, maxDiscount: 32500, discount: 2500, tax: 3000, total: 33000 });
+  });
+  it('limits the discount to the configured maximum, including 0%', () => {
+    expect(cartTotals(cart, items, 9999, { tax: 0, maxDiscount: 10 }).discount).toBe(3250);
+    expect(cartTotals(cart, items, 9999, { tax: 0, maxDiscount: 0 }).discount).toBe(0);
+  });
+});
+
+describe('changeQuantity', () => {
+  it('adds, steps by half for services, and removes at zero', () => {
+    expect(changeQuantity([], ironing, 1).cart).toEqual([{ id: 'b', qty: 1 }]);
+    expect(changeQuantity([{ id: 'b', qty: 1 }], ironing, -0.5).cart).toEqual([{ id: 'b', qty: 0.5 }]);
+    expect(changeQuantity([{ id: 'b', qty: 0.5 }], ironing, -0.5).cart).toEqual([]);
+  });
+  it('refuses more than the stock and leaves the cart alone', () => {
+    const cart = [{ id: 'a', qty: 2 }];
+    const next = changeQuantity(cart, rice, 1);
+    expect(next.cart).toBe(cart);
+    expect(next.problem).toMatch(/stok/);
+    expect(changeQuantity([], { ...rice, stock: 0 }, 1).problem).toBe('Stok barang habis.');
+  });
+});
+
+it('reports missing, inactive, and understocked cart lines', () => {
+  expect(cartProblem([{ id: 'a', qty: 2 }], items)).toBe('');
+  expect(cartProblem([{ id: 'a', qty: 3 }], items)).toMatch(/Beras/);
+  expect(cartProblem([{ id: 'x', qty: 1 }], items)).toMatch(/tidak tersedia/);
+});
+
+it('warns about low stock only for active tracked goods', () => {
+  expect([rice, { ...rice, active: false }, { ...rice, stock: 3 }, ironing].map(isLowStock)).toEqual([true, false, false, false]);
+});
+
+describe('reports', () => {
+  const sale = (date, over) => ({ date, method: 'Tunai', status: 'Selesai', subtotal: 20000, discount: 1000, tax: 1900, total: 20900, items: [{ qty: 2, cost: 7000 }], ...over });
+  const data = {
+    settings: { opening: 50000 },
+    sales: [
+      sale('2026-12-10T18:00:00Z'), // 11 December, 01:00 in Jakarta
+      sale('2026-12-11T05:00:00Z', { method: 'QRIS' }),
+      sale('2026-12-11T06:00:00Z', { status: 'Dibatalkan' })
+    ],
+    expenses: [{ date: '2026-12-11T05:00:00Z', amount: 3000, method: 'Tunai' }, { date: '2026-12-11T05:00:00Z', amount: 500, method: 'Non-tunai' }]
+  };
+  it('uses Jakarta days, skips cancelled sales, and separates cash', () => {
+    expect(periodReport(data, '2026-12-11', '2026-12-11')).toMatchObject({
+      gross: 40000, discount: 2000, net: 38000, cost: 28000, expense: 3500, profit: 6500, tax: 3800, units: 4, cashIn: 20900, cashOut: 3000, closing: 67900
+    });
+    expect(periodReport(data, '2026-12-10', '2026-12-10').sales).toHaveLength(0);
+  });
+  it('gives the same profit for a day as the period report', () => {
+    expect(daySummary(data, '2026-12-11').profit).toBe(periodReport(data, '2026-12-11', '2026-12-11').profit);
+  });
+  it('summarises one day and the last seven days', () => {
+    expect(daySummary(data, '2026-12-11')).toMatchObject({ count: 2, gross: 41800, average: 20900, tax: 3800, cost: 28000, expense: 3500, profit: 6500 });
+    const week = lastSevenDays(data.sales, new Date('2026-12-12T05:00:00Z'));
+    expect(week.map(day => day.value)).toEqual([0, 0, 0, 0, 0, 41800, 0]);
+  });
+});

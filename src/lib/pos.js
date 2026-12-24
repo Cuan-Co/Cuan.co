@@ -1,0 +1,84 @@
+import { keyDate } from './format.js';
+
+export const sum = (rows, pick) => rows.reduce((total, row) => total + pick(row), 0);
+export const isCompleted = sale => sale.status === 'Selesai';
+export const tracksStock = item => item.type === 'Barang' && item.track;
+export const isLowStock = item => tracksStock(item) && item.active && item.stock <= item.min;
+export const quantityStep = item => (item.type === 'Jasa' ? 0.5 : 1);
+
+export function cartTotals(cart, items, discount, settings) {
+  const priceOf = new Map(items.map(item => [item.id, item.price]));
+  const subtotal = sum(cart, line => (priceOf.get(line.id) || 0) * line.qty);
+  const maxDiscount = Math.floor(subtotal * Number(settings.maxDiscount ?? 100) / 100);
+  const applied = Math.min(Math.max(0, Number(discount) || 0), maxDiscount);
+  const tax = Math.round((subtotal - applied) * (Number(settings.tax) || 0) / 100);
+  return { subtotal, maxDiscount, discount: applied, tax, total: subtotal - applied + tax };
+}
+
+/** Returns { cart } with the change applied, or { cart, problem } when stock does not allow it. */
+export function changeQuantity(cart, item, by) {
+  const line = cart.find(entry => entry.id === item.id);
+  const qty = Math.round(((line?.qty || 0) + by) * 100) / 100;
+  if (qty <= 0) return { cart: cart.filter(entry => entry.id !== item.id) };
+  if (by > 0 && tracksStock(item) && qty > item.stock) {
+    return { cart, problem: item.stock <= 0 ? 'Stok barang habis.' : 'Jumlah melebihi stok tersedia.' };
+  }
+  if (!line) return { cart: [...cart, { id: item.id, qty }] };
+  return { cart: cart.map(entry => (entry.id === item.id ? { ...entry, qty } : entry)) };
+}
+
+export function cartProblem(cart, items) {
+  for (const line of cart) {
+    const item = items.find(entry => entry.id === line.id);
+    if (!item || !item.active) return 'Item tidak tersedia. Perbarui keranjang.';
+    if (tracksStock(item) && line.qty > item.stock) return `Stok ${item.name} tidak cukup.`;
+  }
+  return '';
+}
+
+const costOf = sales => sum(sales, sale => sum(sale.items, line => line.cost * line.qty));
+const inRange = (date, from, to) => { const key = keyDate(date); return key >= from && key <= to; };
+export const between = (rows, from, to) => rows.filter(row => inRange(row.date, from, to));
+export const newestFirst = rows => [...rows].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+export function daySummary(data, day) {
+  const sales = between(data.sales, day, day).filter(isCompleted);
+  const gross = sum(sales, sale => sale.total);
+  const tax = sum(sales, sale => sale.tax);
+  const cost = costOf(sales);
+  const expense = sum(between(data.expenses, day, day), entry => entry.amount);
+  return {
+    count: sales.length, gross, tax, cost, expense,
+    average: sales.length ? gross / sales.length : 0,
+    profit: gross - tax - cost - expense
+  };
+}
+
+export function lastSevenDays(sales, now = new Date()) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now.getTime() - (6 - index) * 86400000);
+    const key = keyDate(date);
+    return { key, date, value: sum(between(sales, key, key).filter(isCompleted), sale => sale.total) };
+  });
+}
+
+export function periodReport(data, from, to) {
+  const sales = between(data.sales, from, to).filter(isCompleted);
+  const expenses = between(data.expenses, from, to);
+  const gross = sum(sales, sale => sale.subtotal);
+  const discount = sum(sales, sale => sale.discount);
+  const net = gross - discount;
+  const cost = costOf(sales);
+  const expense = sum(expenses, entry => entry.amount);
+  const cashIn = sum(sales.filter(sale => sale.method === 'Tunai'), sale => sale.total);
+  const cashOut = sum(expenses.filter(entry => entry.method === 'Tunai'), entry => entry.amount);
+  return {
+    sales, gross, discount, net, cost, expense, cashIn, cashOut,
+    expenseCount: expenses.length,
+    tax: sum(sales, sale => sale.tax),
+    units: sum(sales, sale => sum(sale.items, line => line.qty)),
+    profit: net - cost - expense,
+    opening: data.settings.opening,
+    closing: data.settings.opening + cashIn - cashOut
+  };
+}
