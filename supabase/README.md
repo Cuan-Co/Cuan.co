@@ -28,7 +28,28 @@ Pengguna mendaftar dengan nama, email, dan kata sandi. Akun baru dicatat sebagai
 
 Daftar pengguna pada menu itu juga dapat mengubah peran antara `admin` dan `cashier`. Kasir melihat menu Kasir dan Transaksi; halaman transaksi hanya menampilkan transaksi dan rincian yang dibuat akun tersebut, serta menyediakan struk untuk dibuka dan dicetak ulang. Pengelolaan katalog, riwayat transaksi keseluruhan, biaya, laporan, pengaturan, dan pengguna hanya tersedia bagi admin. Kebijakan Row Level Security menjaga pembatasan akses transaksi tersebut.
 
-Untuk memakai aplikasi pada proyek baru, siapkan setidaknya satu akun admin dan hubungkan ke usaha sebagai anggota `admin`. Admin tersebut dapat membuat usaha tambahan dan meninjau pendaftaran kasir. Proyek aplikasi saat ini sudah memiliki admin dan usaha awal.
+Hanya admin yang dapat membuat usaha dari aplikasi, jadi admin dan usaha pertama pada proyek baru dibuat lewat **SQL Editor**. Daftarkan dulu akun admin di aplikasi, lalu ganti email dan nama usaha di bawah ini dan jalankan satu kali:
+
+```sql
+do $$
+declare
+  admin_email constant text := 'admin@contoh.com';
+  business_name constant text := 'Nama Usaha';
+  admin_id uuid;
+begin
+  select id into admin_id from auth.users where lower(email) = lower(admin_email);
+  if admin_id is null then
+    raise exception 'Akun % belum terdaftar.', admin_email;
+  end if;
+  insert into public.businesses (owner_id, name) values (admin_id, business_name);
+  update public.registration_requests
+  set status = 'approved', reviewed_by = admin_id, reviewed_at = now()
+  where user_id = admin_id;
+end;
+$$;
+```
+
+Pemilik usaha otomatis menjadi anggota `admin`. Admin tersebut dapat membuat usaha tambahan dan meninjau pendaftaran kasir. Proyek aplikasi saat ini sudah memiliki admin dan usaha awal, jadi langkah ini tidak perlu dijalankan di sana.
 
 ## Tabel dan fungsi
 

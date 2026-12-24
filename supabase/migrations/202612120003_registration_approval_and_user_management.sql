@@ -202,17 +202,24 @@ begin
 end;
 $$;
 
+revoke all on function private.create_business(text) from public, anon, authenticated;
 revoke all on function private.admin_list_pending_registrations(uuid) from public, anon, authenticated;
 revoke all on function private.admin_list_business_users(uuid) from public, anon, authenticated;
 revoke all on function private.approve_registration(uuid, uuid) from public, anon, authenticated;
 revoke all on function private.reject_registration(uuid) from public, anon, authenticated;
 revoke all on function private.set_business_member_role(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function private.create_business(text) to authenticated;
 grant execute on function private.admin_list_pending_registrations(uuid) to authenticated;
 grant execute on function private.admin_list_business_users(uuid) to authenticated;
 grant execute on function private.approve_registration(uuid, uuid) to authenticated;
 grant execute on function private.reject_registration(uuid) to authenticated;
 grant execute on function private.set_business_member_role(uuid, uuid, text) to authenticated;
 
+-- Replaces the first version, which let any signed-in user create a business.
+create or replace function public.create_business(p_name text)
+returns uuid language sql security invoker set search_path = '' as $$
+  select private.create_business(p_name);
+$$;
 create or replace function public.admin_list_pending_registrations(p_business_id uuid)
 returns table (user_id uuid, email text, display_name text, created_at timestamptz)
 language sql security invoker set search_path = '' as $$
@@ -236,11 +243,13 @@ returns void language sql security invoker set search_path = '' as $$
   select private.set_business_member_role(p_business_id, p_user_id, p_role);
 $$;
 
+revoke all on function public.create_business(text) from public, anon, authenticated;
 revoke all on function public.admin_list_pending_registrations(uuid) from public, anon, authenticated;
 revoke all on function public.admin_list_business_users(uuid) from public, anon, authenticated;
 revoke all on function public.approve_registration(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.reject_registration(uuid) from public, anon, authenticated;
 revoke all on function public.set_business_member_role(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.create_business(text) to authenticated;
 grant execute on function public.admin_list_pending_registrations(uuid) to authenticated;
 grant execute on function public.admin_list_business_users(uuid) to authenticated;
 grant execute on function public.approve_registration(uuid, uuid) to authenticated;
