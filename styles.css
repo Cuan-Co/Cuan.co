@@ -89,3 +89,4 @@ textarea.input,textarea{height:auto;min-height:104px;resize:vertical}
 .qris-instructions b{font-size:15px;color:var(--text)}
 .qris-confirm{display:flex;align-items:center;gap:8px;font-weight:650}
 .qris-confirm input{margin:0}
+.registration-code{display:block;margin-top:4px;font-size:20px;letter-spacing:2px;user-select:all}
