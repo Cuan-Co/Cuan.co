@@ -16,6 +16,25 @@ grant select on public.registration_requests to authenticated;
 create policy registration_requests_read_own on public.registration_requests
 for select to authenticated using (user_id = (select auth.uid()));
 
+-- Helpers that the browser must not call directly live outside the exposed public schema.
+-- Policies and the public wrapper functions below run them as the signed-in user.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create or replace function private.has_business_role(target_business_id uuid, allowed_roles text[])
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.business_members m
+    where m.business_id = target_business_id
+      and m.user_id = (select auth.uid())
+      and m.role = any(allowed_roles)
+  );
+$$;
+
+revoke all on function private.has_business_role(uuid, text[]) from public, anon;
+grant execute on function private.has_business_role(uuid, text[]) to authenticated;
+
 create or replace function private.capture_registration_request()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
