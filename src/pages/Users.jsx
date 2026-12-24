@@ -1,0 +1,120 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import MenuItem from '@mui/material/MenuItem';
+import Skeleton from '@mui/material/Skeleton';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import { backend } from '#backend';
+import { useApp } from '../app-context.js';
+import { ConfirmDialog, PageHeader, Panel, Section } from '../components/common.jsx';
+import { adminErrorText } from '../lib/errors.js';
+import { formatDate } from '../lib/format.js';
+
+function Person({ name, detail, email, children }) {
+  return (
+    <Stack component="li" direction={{ xs: 'column', sm: 'row' }} sx={{ gap: { xs: 1, sm: 2 }, alignItems: { sm: 'center' }, justifyContent: 'space-between', px: 2, py: 1.5, '& + li': { borderTop: 1, borderColor: 'divider' } }}>
+      <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Box sx={{ fontWeight: 600 }}>{name}</Box>
+        <Box sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>{email}<br />{detail}</Box>
+      </Box>
+      {children}
+    </Stack>
+  );
+}
+
+const list = { listStyle: 'none', m: 0, p: 0 };
+const LoadingRows = ({ label }) => <Box role="status" sx={{ p: 2 }}><Typography variant="body2">{label}</Typography><Skeleton width="60%" /><Skeleton width="40%" /></Box>;
+
+export default function Users() {
+  const { user, business, notify } = useApp();
+  const [people, setPeople] = useState(null);
+  const [problem, setProblem] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const [rejecting, setRejecting] = useState(null);
+  const request = useRef(0);
+
+  const load = useCallback(async () => {
+    const current = ++request.current;
+    setProblem('');
+    try {
+      const [pending, members, code] = await Promise.all([
+        backend.listPending(business.id), backend.listMembers(business.id),
+        // The lists stay usable when only the code cannot be read.
+        backend.registrationCode(business.id).catch(error => { console.warn(error); return null; })
+      ]);
+      if (current === request.current) setPeople({ pending, members, code });
+    } catch (error) {
+      if (current === request.current) setProblem(adminErrorText(error, 'Daftar pengguna belum bisa dimuat. Periksa koneksi, lalu coba lagi.'));
+    }
+  }, [business.id]);
+  useEffect(() => { void load(); return () => { request.current += 1; }; }, [load]);
+
+  const run = async (id, action, done) => {
+    setBusyId(id);
+    try { await action(); notify(done); } catch (error) { notify(adminErrorText(error, 'Perubahan belum tersimpan. Muat ulang lalu coba lagi.'), 'error'); }
+    await load();
+    setBusyId(null);
+  };
+  const reject = async () => {
+    try { await backend.rejectUser(rejecting.user_id); } catch (error) { throw new Error(adminErrorText(error, 'Pendaftaran belum ditolak. Coba lagi.')); }
+    notify('Pendaftaran ditolak.');
+    await load();
+  };
+
+  return (
+    <>
+      <PageHeader title="Pengguna" note={`Akses ke ${business.name}`} />
+      {problem && <Alert severity="error" action={<Button color="inherit" size="small" onClick={load}>Coba lagi</Button>} sx={{ mb: 3 }}>{problem}</Alert>}
+      {(people || !problem) && (
+        <Stack sx={{ gap: 4, maxWidth: 820 }}>
+          <Section title={people?.pending.length ? `${people.pending.length} pendaftaran menunggu` : 'Pendaftaran'}>
+            {people?.code && (
+              <Typography sx={{ mb: 1.5 }}>
+                Kode usaha: <Box component="strong" sx={{ letterSpacing: '0.08em', userSelect: 'all' }}>{people.code}</Box>
+                <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.875rem' }}>Bagikan ke kasir baru. Hanya pendaftar dengan kode ini yang muncul di sini.</Box>
+              </Typography>
+            )}
+            <Panel>
+              {!people && <LoadingRows label="Memuat pendaftaran…" />}
+              {people && !people.pending.length && <Typography sx={{ p: 2, color: 'text.secondary' }}>Tidak ada pendaftaran yang menunggu. Kasir baru mendaftar sendiri dari halaman masuk.</Typography>}
+              <Box component="ul" sx={list}>
+                {people?.pending.map(person => (
+                  <Person key={person.user_id} name={person.display_name || 'Pengguna baru'} email={person.email} detail={`Mendaftar ${formatDate(person.created_at)}`}>
+                    <Stack direction="row" sx={{ gap: 1, flex: 'none' }}>
+                      <Button variant="contained" loading={busyId === person.user_id} aria-label={`Setujui ${person.display_name || person.email}`} onClick={() => run(person.user_id, () => backend.approveUser(business.id, person.user_id), 'Pendaftaran disetujui sebagai kasir.')}>Setujui</Button>
+                      <Button color="error" disabled={busyId === person.user_id} aria-label={`Tolak ${person.display_name || person.email}`} onClick={() => setRejecting(person)}>Tolak</Button>
+                    </Stack>
+                  </Person>
+                ))}
+              </Box>
+            </Panel>
+          </Section>
+          <Section title="Anggota usaha">
+            <Panel>
+              {!people && <LoadingRows label="Memuat anggota…" />}
+              <Box component="ul" sx={list}>
+                {people?.members.map(person => {
+                  const name = person.display_name || 'Pengguna';
+                  return (
+                    <Person key={person.user_id} name={person.user_id === user.id ? `${name} (Anda)` : name} email={person.email} detail={`Bergabung ${formatDate(person.joined_at)}`}>
+                      <TextField
+                        select label="Peran" value={person.role} fullWidth={false} sx={{ width: 140, flex: 'none' }} disabled={busyId === person.user_id}
+                        onChange={event => run(person.user_id, () => backend.setMemberRole(business.id, person.user_id, event.target.value), `Peran ${name} diperbarui.`)}
+                      >
+                        <MenuItem value="admin">Admin</MenuItem><MenuItem value="cashier">Kasir</MenuItem>
+                      </TextField>
+                    </Person>
+                  );
+                })}
+              </Box>
+            </Panel>
+          </Section>
+        </Stack>
+      )}
+      {rejecting && <ConfirmDialog title="Tolak pendaftaran?" confirmLabel="Tolak pendaftaran" onConfirm={reject} onClose={() => setRejecting(null)}>{rejecting.display_name || rejecting.email} tidak akan mendapat akses ke aplikasi.</ConfirmDialog>}
+    </>
+  );
+}
