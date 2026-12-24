@@ -59,8 +59,9 @@ export default function Items() {
     setSwitching(item.id);
     try {
       await backend.setItemActive(business.id, item.id, !item.active);
-      await refresh();
-      notify(item.active ? 'Item dinonaktifkan.' : 'Item diaktifkan.');
+      const done = item.active ? 'Item dinonaktifkan' : 'Item diaktifkan';
+      notify(`${done}.`);
+      await refresh().catch(() => notify(`${done}, tetapi daftar belum diperbarui. Muat ulang aplikasi.`, 'error'));
     } catch (error) {
       notify(error.message || 'Status item gagal diperbarui.', 'error');
     }
@@ -68,7 +69,14 @@ export default function Items() {
   };
   const remove = async () => {
     await backend.deleteItem(business.id, deleting.id);
-    const fresh = await refresh();
+    // Supabase reports no error when access rules block a delete, so only the reloaded list proves it.
+    let fresh;
+    try {
+      fresh = await refresh();
+    } catch {
+      notify('Permintaan hapus terkirim, tetapi daftar belum diperbarui. Muat ulang aplikasi untuk memastikan.', 'error');
+      return;
+    }
     if (fresh?.items.some(item => item.id === deleting.id)) throw new Error('Item gagal dihapus. Periksa akses admin usaha.');
     setCart(cart => cart.filter(line => line.id !== deleting.id));
     notify('Item dihapus dari katalog.');
