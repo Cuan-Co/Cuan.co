@@ -1,6 +1,6 @@
 # Cuan.Co POS
 
-Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend menggunakan Supabase untuk login, penyimpanan data, dan pembatasan akses berdasarkan peran.
+Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend dibuat dengan React, Vite, dan MUI, serta menggunakan Supabase untuk login, penyimpanan data, dan pembatasan akses berdasarkan peran.
 
 ## Fitur
 
@@ -8,18 +8,36 @@ Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend me
 - Admin dapat menghapus barang atau jasa dari katalog. Item dengan riwayat stok diarsipkan agar riwayat stok dan pembatalan transaksi tetap berfungsi.
 - Pembayaran tunai dan QRIS statis per usaha. Admin mengunggah gambar QRIS dari pengaturan; kasir memeriksa dana masuk sebelum mengonfirmasi transaksi.
 - Pendaftaran akun kasir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
-- Menu **Manajemen pengguna** untuk menyetujui pendaftar dan mengatur peran admin atau kasir.
+- Menu **Pengguna** untuk menyetujui pendaftar dan mengatur peran admin atau kasir.
 - Menu operasional selain kasir hanya tersedia untuk admin.
 - Data transaksi dan stok disimpan di Supabase dengan Row Level Security.
+
+## Menjalankan di komputer
+
+Perlu Node.js 22.12 atau lebih baru.
+
+```sh
+npm install
+npm run dev:mock   # data contoh di memori, tidak menyentuh Supabase
+npm run dev        # terhubung ke proyek Supabase
+npm test
+npm run build      # hasil build ada di folder dist/
+```
+
+Pada mode contoh, masuk dengan `admin@example.test` atau `kasir@example.test` dan kata sandi apa saja (minimal 6 karakter).
+
+Kode halaman ada di `src/pages`, akses data di `src/backend`, dan arah desain di [`DESIGN.md`](DESIGN.md).
 
 ## Menyiapkan backend
 
 Ikuti petunjuk di [`supabase/README.md`](supabase/README.md) untuk menyiapkan proyek, menjalankan migrasi, dan mengatur login.
 
-File `supabase-client.js` berisi URL proyek dan publishable key yang dipakai frontend. Jangan menaruh `service_role` key atau kata sandi database di repository.
+File `src/backend/supabase.js` berisi URL proyek dan publishable key yang dipakai frontend. Jangan menaruh `service_role` key atau kata sandi database di repository.
 
 ## Publikasi GitHub Pages
 
-Buka **Settings → Pages**, pilih **Deploy from a branch**, lalu pilih branch `main` dan folder `/(root)`. GitHub Pages hanya melayani frontend; Supabase menyediakan autentikasi, database, dan backend.
+Aplikasi perlu di-build sebelum dipublikasikan. Buka **Settings → Pages**, lalu ubah **Source** menjadi **GitHub Actions**. Workflow `.github/workflows/pages.yml` menjalankan tes, membuat build, dan memublikasikannya setiap ada push ke `main`. Pilihan lama, **Deploy from a branch**, akan menampilkan halaman kosong.
+
+GitHub Pages hanya melayani frontend; Supabase menyediakan autentikasi, database, dan backend.
 
 QRIS memakai gambar statis milik merchant dan konfirmasi manual. Aplikasi belum terhubung ke payment gateway untuk membuat QRIS dinamis atau memverifikasi pembayaran otomatis.
