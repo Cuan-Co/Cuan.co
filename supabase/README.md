@@ -17,7 +17,8 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 11. Jalankan `migrations/202612200001_catalog_item_delete_permission.sql`.
 12. Jalankan `migrations/20261220072342_custom_receipt_settings.sql`.
 13. Jalankan `migrations/202612220001_archive_catalog_items_with_stock_history.sql`.
-14. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+14. Jalankan `migrations/202612240001_checkout_whole_rupiah.sql`.
+15. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Migrasi persetujuan pengguna, gambar katalog, QRIS, penghapusan item, dan pengaturan struk perlu diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
 
@@ -37,7 +38,7 @@ Untuk memakai aplikasi pada proyek baru, siapkan setidaknya satu akun admin dan 
 - `sales`, `sale_items`, `stock_movements`: transaksi, rincian saat transaksi, dan riwayat pergerakan stok.
 - `expenses`: biaya usaha.
 
-`checkout_sale` menghitung nilai dari harga dan pajak di database, memeriksa stok, lalu menyimpan transaksi dan pergerakan stok dalam satu transaksi database. `cancel_sale` memerlukan peran admin, alasan pembatalan, dan mengembalikan stok secara atomik. Fungsi admin mengelola pendaftaran dan peran pengguna.
+`checkout_sale` menghitung nilai dari harga dan pajak di database dalam rupiah bulat, memeriksa stok, lalu menyimpan transaksi dan pergerakan stok dalam satu transaksi database. `cancel_sale` memerlukan peran admin, alasan pembatalan, dan mengembalikan stok secara atomik. Fungsi admin mengelola pendaftaran dan peran pengguna.
 
 ## Pengaturan autentikasi
 
