@@ -14,7 +14,11 @@ begin
   select pg_get_functiondef('public.checkout_sale(uuid,jsonb,numeric,text,numeric)'::regprocedure)
     into function_definition;
   if position('public.has_business_role' in function_definition) = 0 then
-    raise exception 'Expected public.checkout_sale to use public.has_business_role.';
+    -- On a new project the previous migration already uses the private helper.
+    if position('private.has_business_role' in function_definition) > 0 then
+      return;
+    end if;
+    raise exception 'Expected public.checkout_sale to use has_business_role.';
   end if;
 
   function_definition := replace(
