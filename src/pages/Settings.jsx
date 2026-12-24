@@ -72,11 +72,11 @@ export default function Settings() {
         tax: Number(form.tax), maxDiscount: Number(form.maxDiscount), opening: Number(form.opening) || 0,
         qrisImageFile: qris.file, removeQrisImage: qris.remove, receiptLogoFile: logo.file, removeReceiptLogo: logo.remove
       });
-      const fresh = await refresh();
+      notify('Pengaturan tersimpan.');
+      const fresh = await refresh().catch(() => notify('Pengaturan tersimpan, tetapi tampilan belum diperbarui. Muat ulang aplikasi.', 'error'));
       if (fresh) setForm(fresh.settings);
       setLogo(noImage);
       setQris(noImage);
-      notify('Pengaturan tersimpan.');
     } catch (error) {
       setProblem(error.message || 'Pengaturan gagal disimpan.');
     }

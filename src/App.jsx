@@ -32,6 +32,8 @@ export default function App() {
 
   const notify = useCallback((text, severity = 'success') => setToast({ text, severity, key: Date.now() }), []);
   const emptyCart = useCallback(() => { setCart([]); setDiscount(0); }, []);
+  // A discount belongs to one customer, so it ends with the cart, however the cart was emptied.
+  useEffect(() => { if (!cart.length) setDiscount(0); }, [cart.length]);
 
   const openBusiness = useCallback(async choice => {
     const current = ++visit.current;
