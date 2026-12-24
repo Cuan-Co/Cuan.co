@@ -16,6 +16,23 @@ grant select on public.registration_requests to authenticated;
 create policy registration_requests_read_own on public.registration_requests
 for select to authenticated using (user_id = (select auth.uid()));
 
+-- Internal helpers live in a schema that the Data API does not expose.
+create schema if not exists private;
+grant usage on schema private to authenticated;
+
+create or replace function private.has_business_role(target_business_id uuid, allowed_roles text[])
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.business_members m
+    where m.business_id = target_business_id
+      and m.user_id = (select auth.uid())
+      and m.role = any(allowed_roles)
+  );
+$$;
+
+revoke all on function private.has_business_role(uuid, text[]) from public, anon;
+grant execute on function private.has_business_role(uuid, text[]) to authenticated;
+
 create or replace function private.capture_registration_request()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -62,6 +79,15 @@ begin
   returning id into new_business_id;
   return new_business_id;
 end;
+$$;
+
+revoke all on function private.create_business(text) from public, anon;
+grant execute on function private.create_business(text) to authenticated;
+
+-- Replace the initial version, which let any signed-in account create a business.
+create or replace function public.create_business(p_name text)
+returns uuid language sql security invoker set search_path = '' as $$
+  select private.create_business(p_name);
 $$;
 
 create or replace function private.admin_list_pending_registrations(p_business_id uuid)

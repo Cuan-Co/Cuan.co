@@ -481,8 +481,10 @@ using (public.is_business_member(business_id));
 drop policy if exists expenses_write_admin on public.expenses;
 drop policy if exists expenses_insert_admin on public.expenses;
 create policy expenses_insert_admin on public.expenses for insert to authenticated
-with check (public.has_business_role(business_id, array['admin']::text[]))
-and created_by = (select auth.uid());
+with check (
+  public.has_business_role(business_id, array['admin']::text[])
+  and created_by = (select auth.uid())
+);
 
 
 
