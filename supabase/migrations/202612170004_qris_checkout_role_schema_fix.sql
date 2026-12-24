@@ -13,6 +13,10 @@ begin
 
   select pg_get_functiondef('public.checkout_sale(uuid,jsonb,numeric,text,numeric)'::regprocedure)
     into function_definition;
+  if position('private.has_business_role' in function_definition) > 0 then
+    -- 202612170003 already created checkout_sale with the private helper.
+    return;
+  end if;
   if position('public.has_business_role' in function_definition) = 0 then
     raise exception 'Expected public.checkout_sale to use public.has_business_role.';
   end if;

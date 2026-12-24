@@ -19,7 +19,30 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 13. Jalankan `migrations/202612220001_archive_catalog_items_with_stock_history.sql`.
 14. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
-Migrasi persetujuan pengguna, gambar katalog, QRIS, penghapusan item, dan pengaturan struk perlu diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
+Langkah di atas hanya untuk proyek baru yang masih kosong. Jangan menjalankan ulang migrasi lama pada proyek yang sudah dipakai; cukup jalankan file migrasi baru yang belum pernah diterapkan.
+
+### Membuat admin pertama
+
+Hanya admin yang dapat membuat usaha dari aplikasi, jadi admin pertama perlu disiapkan sekali lewat SQL Editor:
+
+1. Daftarkan akun admin lewat aplikasi atau **Authentication → Users**.
+2. Ganti email dan nama usaha di bawah ini, lalu jalankan:
+
+```sql
+with admin_user as (
+  select id from auth.users where lower(email) = lower('admin@contoh.com')
+), new_business as (
+  insert into public.businesses (owner_id, name)
+  select id, 'Nama Usaha' from admin_user
+  returning owner_id
+)
+update public.registration_requests r
+set status = 'approved', reviewed_by = b.owner_id, reviewed_at = now()
+from new_business b
+where r.user_id = b.owner_id;
+```
+
+Keanggotaan `admin` dan pengaturan usaha dibuat otomatis. Hasilnya harus `UPDATE 1`; jika `UPDATE 0`, periksa kembali emailnya.
 
 ## Pendaftaran dan akses
 
@@ -27,7 +50,7 @@ Pengguna mendaftar dengan nama, email, dan kata sandi. Akun baru dicatat sebagai
 
 Daftar pengguna pada menu itu juga dapat mengubah peran antara `admin` dan `cashier`. Kasir melihat menu Kasir dan Transaksi; halaman transaksi hanya menampilkan transaksi dan rincian yang dibuat akun tersebut, serta menyediakan struk untuk dibuka dan dicetak ulang. Pengelolaan katalog, riwayat transaksi keseluruhan, biaya, laporan, pengaturan, dan pengguna hanya tersedia bagi admin. Kebijakan Row Level Security menjaga pembatasan akses transaksi tersebut.
 
-Untuk memakai aplikasi pada proyek baru, siapkan setidaknya satu akun admin dan hubungkan ke usaha sebagai anggota `admin`. Admin tersebut dapat membuat usaha tambahan dan meninjau pendaftaran kasir. Proyek aplikasi saat ini sudah memiliki admin dan usaha awal.
+Untuk memakai aplikasi pada proyek baru, siapkan admin pertama dengan langkah [Membuat admin pertama](#membuat-admin-pertama). Admin tersebut dapat membuat usaha tambahan dan meninjau pendaftaran kasir. Proyek aplikasi saat ini sudah memiliki admin dan usaha awal.
 
 ## Tabel dan fungsi
 
