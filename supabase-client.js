@@ -20,7 +20,56 @@
   function number(value) { return Number(value) || 0; }
   function methodLabel(value) { return value === 'cash' ? 'Tunai' : value === 'qris' ? 'QRIS' : 'Non-tunai'; }
 
+  // The API returns at most 1,000 rows per request, so long lists are read page by page.
+  // createQuery must order by a unique column last, otherwise pages can skip rows.
+  const PAGE_SIZE = 1000;
+  async function fetchAll(createQuery) {
+    const rows = new Map();
+    let offset = 0;
+    let total = 0;
+    do {
+      const response = await createQuery().range(offset, offset + PAGE_SIZE - 1);
+      const page = result(response) || [];
+      if (!page.length) break;
+      // A row added between two requests can repeat an earlier row; the id removes the repeat.
+      page.forEach(row => rows.set(row.id, row));
+      offset += page.length;
+      total = response.count || 0;
+    } while (offset < total);
+    return rows;
+  }
+
+  // Sales only change by being added or cancelled, so after the first full load
+  // only new and newly cancelled sales are fetched. This keeps checkout fast.
+  const SALES_OVERLAP_MS = 10 * 60 * 1000;
+  let salesCache = new Map();
+  async function loadSales(businessId) {
+    const cache = salesCache;
+    const known = cache.get(businessId) || new Map();
+    let newest = 0;
+    known.forEach(row => { newest = Math.max(newest, Date.parse(row.created_at)); });
+    const changed = await fetchAll(() => {
+      const query = client.from('sales').select('*, sale_items(*)', { count: 'exact' }).eq('business_id', businessId);
+      if (newest) {
+        const since = new Date(newest - SALES_OVERLAP_MS).toISOString();
+        query.or(`created_at.gte.${since},cancelled_at.gte.${since}`);
+      }
+      return query.order('created_at', { ascending: false }).order('id');
+    });
+    const rows = new Map([...known, ...changed]);
+    cache.set(businessId, rows);
+    return [...rows.values()];
+  }
+
+  async function loadExpenses(businessId) {
+    const rows = await fetchAll(() => client.from('expenses').select('*', { count: 'exact' })
+      .eq('business_id', businessId).order('spent_at', { ascending: false }).order('id'));
+    return [...rows.values()];
+  }
+
   async function listBusinesses(userId) {
+    // Runs on every sign-in and access check. Access may have changed, so reload sales in full.
+    salesCache = new Map();
     const rows = result(await client.from('business_members')
       .select('business_id, role, businesses(id, name)')
       .eq('user_id', userId)
@@ -41,8 +90,8 @@
       client.from('businesses').select('id, name').eq('id', businessId).single(),
       client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date').eq('business_id', businessId).single(),
       client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
-      client.from('sales').select('*, sale_items(*)').eq('business_id', businessId).order('created_at', { ascending: false }).limit(1000),
-      client.from('expenses').select('*').eq('business_id', businessId).order('spent_at', { ascending: false }).limit(1000)
+      loadSales(businessId),
+      loadExpenses(businessId)
     ]);
     if (results[1].error && /receipt_(logo_path|tagline|address|phone|footer|show_cashier|show_date)/i.test(results[1].error.message || '')) {
       results[1] = await client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path').eq('business_id', businessId).single();
@@ -53,8 +102,8 @@
     const business = result(results[0]);
     const settings = result(results[1]);
     const items = result(results[2]) || [];
-    const sales = result(results[3]) || [];
-    const expenses = result(results[4]) || [];
+    const sales = results[3];
+    const expenses = results[4];
     let qrisImageUrl = '';
     if (settings.qris_image_path) {
       const signedImage = await client.storage.from('catalog-item-images').createSignedUrl(settings.qris_image_path, 86400);
