@@ -23,7 +23,7 @@ Migrasi persetujuan pengguna, gambar katalog, QRIS, penghapusan item, dan pengat
 
 ## Pendaftaran dan akses
 
-Pengguna mendaftar dengan nama, email, dan kata sandi. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Manajemen pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier`.
+Pengguna mendaftar dengan nama, kode usaha, email, dan kata sandi. Setiap usaha memiliki kode sendiri yang dilihat admin di menu **Manajemen pengguna** dan dibagikan kepada calon kasir. Pendaftaran hanya terlihat oleh admin usaha pemilik kode. Jika kodenya salah atau belum diisi, pengguna diminta memasukkannya setelah masuk. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Manajemen pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier`.
 
 Daftar pengguna pada menu itu juga dapat mengubah peran antara `admin` dan `cashier`. Kasir melihat menu Kasir dan Transaksi; halaman transaksi hanya menampilkan transaksi dan rincian yang dibuat akun tersebut, serta menyediakan struk untuk dibuka dan dicetak ulang. Pengelolaan katalog, riwayat transaksi keseluruhan, biaya, laporan, pengaturan, dan pengguna hanya tersedia bagi admin. Kebijakan Row Level Security menjaga pembatasan akses transaksi tersebut.
 
@@ -54,5 +54,7 @@ File `supabase-client.js` berisi URL proyek dan **publishable key** untuk fronte
 Admin mengatur QRIS statis di menu **Pengaturan** dengan mengunggah gambar QRIS merchant. Gambar disimpan di bucket privat dan hanya anggota usaha yang dapat membacanya. Kasir tetap perlu memastikan dana masuk secara manual; transaksi QRIS dinamis dan verifikasi otomatis memerlukan integrasi payment gateway.
 
 Admin juga mengatur struk di menu **Pengaturan**: logo, slogan, alamat, nomor telepon, pesan penutup, serta tampilan nama kasir dan waktu transaksi. Migrasi `20261220072342_custom_receipt_settings.sql` menyimpan pengaturan struk dan nama kasir di Supabase.
+
+Migrasi `202612240001_scope_registrations_to_business.sql` menghubungkan pendaftaran ke satu usaha. Jalankan migrasi ini setelah semua migrasi lain dan sebelum menerbitkan frontend yang memakai kode usaha.
 
 GitHub Pages hanya melayani frontend statis. Database dan backend berjalan di Supabase.
