@@ -17,17 +17,39 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 11. Jalankan `migrations/202612200001_catalog_item_delete_permission.sql`.
 12. Jalankan `migrations/20261220072342_custom_receipt_settings.sql`.
 13. Jalankan `migrations/202612220001_archive_catalog_items_with_stock_history.sql`.
-14. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+14. Jalankan `migrations/202612240001_checkout_whole_rupiah.sql`.
+15. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Migrasi persetujuan pengguna, gambar katalog, QRIS, penghapusan item, dan pengaturan struk perlu diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
 
 ## Pendaftaran dan akses
 
-Pengguna mendaftar dengan nama, email, dan kata sandi. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Manajemen pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier`.
+Pengguna mendaftar dengan nama, email, dan kata sandi. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier`.
 
 Daftar pengguna pada menu itu juga dapat mengubah peran antara `admin` dan `cashier`. Kasir melihat menu Kasir dan Transaksi; halaman transaksi hanya menampilkan transaksi dan rincian yang dibuat akun tersebut, serta menyediakan struk untuk dibuka dan dicetak ulang. Pengelolaan katalog, riwayat transaksi keseluruhan, biaya, laporan, pengaturan, dan pengguna hanya tersedia bagi admin. Kebijakan Row Level Security menjaga pembatasan akses transaksi tersebut.
 
-Untuk memakai aplikasi pada proyek baru, siapkan setidaknya satu akun admin dan hubungkan ke usaha sebagai anggota `admin`. Admin tersebut dapat membuat usaha tambahan dan meninjau pendaftaran kasir. Proyek aplikasi saat ini sudah memiliki admin dan usaha awal.
+Hanya admin yang dapat membuat usaha dari aplikasi, jadi admin dan usaha pertama pada proyek baru dibuat lewat **SQL Editor**. Daftarkan dulu akun admin di aplikasi, lalu ganti email dan nama usaha di bawah ini dan jalankan satu kali:
+
+```sql
+do $$
+declare
+  admin_email constant text := 'admin@contoh.com';
+  business_name constant text := 'Nama Usaha';
+  admin_id uuid;
+begin
+  select id into admin_id from auth.users where lower(email) = lower(admin_email);
+  if admin_id is null then
+    raise exception 'Akun % belum terdaftar.', admin_email;
+  end if;
+  insert into public.businesses (owner_id, name) values (admin_id, business_name);
+  update public.registration_requests
+  set status = 'approved', reviewed_by = admin_id, reviewed_at = now()
+  where user_id = admin_id;
+end;
+$$;
+```
+
+Pemilik usaha otomatis menjadi anggota `admin`. Admin tersebut dapat membuat usaha tambahan dan meninjau pendaftaran kasir. Proyek aplikasi saat ini sudah memiliki admin dan usaha awal, jadi langkah ini tidak perlu dijalankan di sana.
 
 ## Tabel dan fungsi
 
@@ -37,7 +59,7 @@ Untuk memakai aplikasi pada proyek baru, siapkan setidaknya satu akun admin dan 
 - `sales`, `sale_items`, `stock_movements`: transaksi, rincian saat transaksi, dan riwayat pergerakan stok.
 - `expenses`: biaya usaha.
 
-`checkout_sale` menghitung nilai dari harga dan pajak di database, memeriksa stok, lalu menyimpan transaksi dan pergerakan stok dalam satu transaksi database. `cancel_sale` memerlukan peran admin, alasan pembatalan, dan mengembalikan stok secara atomik. Fungsi admin mengelola pendaftaran dan peran pengguna.
+`checkout_sale` menghitung nilai dari harga dan pajak di database dalam rupiah bulat, memeriksa stok, lalu menyimpan transaksi dan pergerakan stok dalam satu transaksi database. `cancel_sale` memerlukan peran admin, alasan pembatalan, dan mengembalikan stok secara atomik. Fungsi admin mengelola pendaftaran dan peran pengguna.
 
 ## Pengaturan autentikasi
 
@@ -49,7 +71,7 @@ Jika email sudah terdaftar, halaman akan menyarankan pengguna masuk dengan akun 
 
 UI memakai Supabase untuk pendaftaran, masuk, memilih usaha, serta membaca dan menyimpan katalog, transaksi, biaya, dan pengaturan. Setiap usaha dibatasi oleh Row Level Security. Transaksi dan perubahan stok memakai fungsi database agar stok diperiksa dan dicatat bersama transaksi.
 
-File `supabase-client.js` berisi URL proyek dan **publishable key** untuk frontend publik. Jangan menaruh `service_role` key atau kata sandi database di frontend atau repository.
+File `src/backend/supabase.js` berisi URL proyek dan **publishable key** untuk frontend publik. Jangan menaruh `service_role` key atau kata sandi database di frontend atau repository.
 
 Admin mengatur QRIS statis di menu **Pengaturan** dengan mengunggah gambar QRIS merchant. Gambar disimpan di bucket privat dan hanya anggota usaha yang dapat membacanya. Kasir tetap perlu memastikan dana masuk secara manual; transaksi QRIS dinamis dan verifikasi otomatis memerlukan integrasi payment gateway.
 

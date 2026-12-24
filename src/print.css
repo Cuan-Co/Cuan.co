@@ -1,0 +1,9 @@
+.print-only { display: none; }
+
+/* Only the receipt reaches the paper. The 76mm width matches an 80mm thermal roll. */
+@media print {
+  body { background: #fff !important; overflow: visible !important; padding: 0 !important; }
+  body > *:not(.print-only) { display: none !important; }
+  .print-only { display: block; width: 76mm; padding: 3mm; color: #000; }
+  .print-only * { color: #000 !important; font-family: "Courier New", monospace !important; }
+}
