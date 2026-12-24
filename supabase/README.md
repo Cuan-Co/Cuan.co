@@ -18,13 +18,16 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 12. Jalankan `migrations/20261220072342_custom_receipt_settings.sql`.
 13. Jalankan `migrations/202612220001_archive_catalog_items_with_stock_history.sql`.
 14. Jalankan `migrations/202612240001_checkout_whole_rupiah.sql`.
-15. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+15. Jalankan `migrations/202612240002_scope_registrations_to_business.sql`.
+16. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
-Migrasi persetujuan pengguna, gambar katalog, QRIS, penghapusan item, dan pengaturan struk perlu diterapkan pada proyek Supabase yang dipakai aplikasi ini. Saat menyiapkan proyek baru, jalankan seluruh migrasi dengan urutan di atas.
+Langkah di atas hanya untuk proyek baru yang masih kosong. Pada proyek yang sudah dipakai, jangan menjalankan ulang migrasi lama. Jalankan hanya file migrasi yang belum pernah diterapkan.
+
+Pada proyek yang sudah dipakai, jalankan `202612240002_scope_registrations_to_business.sql` tepat sebelum menerbitkan frontend yang meminta kode usaha. Pendaftaran dari frontend lama tidak membawa kode, jadi tidak terlihat admin sampai pendaftar mengisi kode di frontend baru.
 
 ## Pendaftaran dan akses
 
-Pengguna mendaftar dengan nama, email, dan kata sandi. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier`.
+Pengguna mendaftar dengan nama, kode usaha, email, dan kata sandi. Setiap usaha memiliki kode sendiri. Admin melihatnya di menu **Pengguna** dan membagikannya kepada calon kasir. Pendaftaran hanya terlihat oleh admin usaha pemilik kode. Jika kodenya salah, pengguna diminta mengisinya lagi setelah masuk. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier`.
 
 Daftar pengguna pada menu itu juga dapat mengubah peran antara `admin` dan `cashier`. Kasir melihat menu Kasir dan Transaksi; halaman transaksi hanya menampilkan transaksi dan rincian yang dibuat akun tersebut, serta menyediakan struk untuk dibuka dan dicetak ulang. Pengelolaan katalog, riwayat transaksi keseluruhan, biaya, laporan, pengaturan, dan pengguna hanya tersedia bagi admin. Kebijakan Row Level Security menjaga pembatasan akses transaksi tersebut.
 

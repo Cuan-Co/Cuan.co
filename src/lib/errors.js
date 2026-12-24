@@ -15,6 +15,12 @@ export function authErrorText(error, mode) {
     : 'Belum bisa masuk. Periksa email dan kata sandi lalu coba lagi.';
 }
 
+const CODE_ERRORS = {
+  22023: 'Kode usaha tidak ditemukan. Periksa kembali kode dari admin.',
+  P0002: 'Pendaftaran sudah ditinjau. Muat ulang halaman untuk melihat statusnya.'
+};
+export const codeErrorText = error => CODE_ERRORS[error?.code] || 'Kode belum terkirim. Periksa koneksi, lalu coba lagi.';
+
 const ADMIN_ERRORS = {
   42501: 'Sesi admin tidak lagi aktif. Masuk kembali sebagai admin lalu coba lagi.',
   P0002: 'Data pengguna sudah berubah. Muat ulang daftar untuk melihat status terbaru.',

@@ -20,11 +20,23 @@ export const backend = {
   },
   signIn: async (email, password) =>
     unwrap(await client.auth.signInWithPassword({ email, password })).session,
-  signUp: async (name, email, password) =>
-    unwrap(await client.auth.signUp({ email, password, options: { data: { full_name: name } } })).session,
+  signUp: async (name, email, password, code) =>
+    unwrap(await client.auth.signUp({ email, password, options: { data: { full_name: name, business_code: code } } })).session,
   signOut: async () => { unwrap({ data: null, ...(await client.auth.signOut()) }); },
-  registrationStatus: async userId =>
-    unwrap(await client.from('registration_requests').select('status').eq('user_id', userId).maybeSingle())?.status || 'none',
+  /** Returns 'needs-code' while a pending registration is not tied to a business. */
+  registrationStatus: async userId => {
+    const read = columns => client.from('registration_requests').select(columns).eq('user_id', userId).maybeSingle();
+    let reply = await read('status, business_id');
+    // 42703: the business_id column is missing until migration 202612240002 has run.
+    if (reply.error?.code === '42703') reply = await read('status');
+    const request = unwrap(reply);
+    if (request?.status === 'pending' && request.business_id === null) return 'needs-code';
+    return request?.status || 'none';
+  },
+  submitRegistrationCode: async code =>
+    unwrap(await client.rpc('submit_registration_code', { p_code: code })),
+  getRegistrationCode: async businessId =>
+    unwrap(await client.rpc('admin_get_registration_code', { p_business_id: businessId })),
 
   loadBusiness: async businessId => {
     const loaded = await data.loadBusiness(businessId);

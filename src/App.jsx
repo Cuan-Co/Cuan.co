@@ -4,8 +4,8 @@ import Snackbar from '@mui/material/Snackbar';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { backend } from '#backend';
 import { AppContext } from './app-context.js';
-import { authErrorText, isDuplicateEmail } from './lib/errors.js';
-import { AuthForm, BusinessCreate, BusinessPicker, Gate, Loading } from './pages/Access.jsx';
+import { authErrorText, codeErrorText, isDuplicateEmail } from './lib/errors.js';
+import { AuthForm, BusinessCreate, BusinessPicker, CodeForm, Gate, Loading } from './pages/Access.jsx';
 
 const Shell = lazy(() => import('./components/Shell.jsx'));
 
@@ -75,6 +75,16 @@ export default function App() {
       if (choices.length) { setView({ kind: 'picker' }); return; }
       const status = await backend.registrationStatus(session.user.id);
       if (current !== visit.current) return;
+      if (status === 'needs-code') {
+        setView({
+          kind: 'code',
+          onSubmit: async code => {
+            try { await backend.submitRegistrationCode(code); } catch (error) { throw new Error(codeErrorText(error)); }
+            await recheck();
+          }
+        });
+        return;
+      }
       const [title, message] = APPROVAL[status] || APPROVAL.none;
       setView({ kind: 'gate', title, message, actionLabel: 'Periksa status', action: recheck });
     } catch (error) {
@@ -102,10 +112,10 @@ export default function App() {
     return stop;
   }, [enterSession]);
 
-  const submitAuth = async (mode, { name, email, password }) => {
+  const submitAuth = async (mode, { name, code, email, password }) => {
     try {
       const session = mode === 'signup'
-        ? await backend.signUp(name, email, password)
+        ? await backend.signUp(name, email, password, code)
         : await backend.signIn(email, password);
       if (session) {
         if (session.user.id !== userId.current) await enterSession(session);
@@ -153,6 +163,7 @@ export default function App() {
       {view.kind === 'loading' && <Loading message={view.message} />}
       {view.kind === 'auth' && <AuthForm key={view.message} {...view} onSubmit={submitAuth} />}
       {view.kind === 'gate' && <Gate {...view} email={user?.email} onLogout={logout} />}
+      {view.kind === 'code' && <CodeForm email={user?.email} onSubmit={view.onSubmit} onLogout={logout} />}
       {view.kind === 'picker' && (
         <BusinessPicker
           email={user?.email} choices={memberships} onPick={openBusiness} onLogout={logout}

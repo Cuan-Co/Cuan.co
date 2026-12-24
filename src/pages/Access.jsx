@@ -55,18 +55,26 @@ export function Loading({ message }) {
   return <Counter title={message}><LinearProgress aria-label={message} /></Counter>;
 }
 
+const CodeField = () => (
+  <TextField
+    name="code" label="Kode usaha" autoComplete="off" required helperText="8 huruf atau angka dari admin usaha."
+    slotProps={{ htmlInput: { maxLength: 20, autoCapitalize: 'characters', spellCheck: false } }}
+  />
+);
+
 export function AuthForm({ email = '', message = '', isError = false, onSubmit }) {
   const [mode, setMode] = useState('login');
   const signup = mode === 'signup';
   const { busy, problem, setProblem, submit } = useSubmit(values => onSubmit(mode, {
     name: String(values.name || '').trim(),
+    code: String(values.code || '').trim(),
     email: values.email.trim().toLowerCase(),
     password: values.password
   }));
   return (
     <Counter
       title={signup ? 'Daftar sebagai kasir' : 'Masuk ke kasir'}
-      intro={signup ? 'Akun baru bisa dipakai setelah disetujui admin.' : ''}
+      intro={signup ? 'Minta kode usaha kepada admin. Akun baru bisa dipakai setelah disetujui.' : ''}
       footer={(
         <Button type="button" onClick={() => { setMode(signup ? 'login' : 'signup'); setProblem(''); }}>
           {signup ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar'}
@@ -76,6 +84,7 @@ export function AuthForm({ email = '', message = '', isError = false, onSubmit }
       <Stack component="form" onSubmit={submit} sx={{ gap: 2 }}>
         {(problem || message) && <Alert severity={problem || isError ? 'error' : 'info'}>{problem || message}</Alert>}
         {signup && <TextField name="name" label="Nama" autoComplete="name" required slotProps={{ htmlInput: { maxLength: 120 } }} />}
+        {signup && <CodeField />}
         <TextField name="email" type="email" label="Email" autoComplete="email" defaultValue={email} required slotProps={{ htmlInput: { maxLength: 254 } }} />
         <TextField
           name="password" type="password" label="Kata sandi" required
@@ -92,6 +101,25 @@ export function Gate({ title, message, actionLabel, action, email, onLogout }) {
   return (
     <Counter title={title} intro={message} footer={<AccountFooter email={email} onLogout={onLogout} />}>
       <Button variant="contained" fullWidth onClick={action}>{actionLabel}</Button>
+    </Counter>
+  );
+}
+
+export function CodeForm({ email, onSubmit, onLogout }) {
+  const { busy, problem, submit } = useSubmit(async ({ code }) => {
+    if (!code.trim()) throw new Error('Kode usaha wajib diisi.');
+    await onSubmit(code.trim());
+  });
+  return (
+    <Counter
+      title="Masukkan kode usaha" intro="Pendaftaran Anda belum terhubung ke usaha. Minta kodenya kepada admin tempat Anda bekerja."
+      footer={<AccountFooter email={email} onLogout={onLogout} />}
+    >
+      <Stack component="form" onSubmit={submit} sx={{ gap: 2 }}>
+        {problem && <Alert severity="error">{problem}</Alert>}
+        <CodeField />
+        <Button type="submit" variant="contained" size="large" loading={busy}>Kirim kode</Button>
+      </Stack>
     </Counter>
   );
 }

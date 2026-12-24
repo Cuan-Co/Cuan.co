@@ -31,6 +31,7 @@ const LoadingRows = ({ label }) => <Box role="status" sx={{ p: 2 }}><Typography 
 export default function Users() {
   const { user, business, notify } = useApp();
   const [people, setPeople] = useState(null);
+  const [code, setCode] = useState({ status: 'loading' });
   const [problem, setProblem] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [rejecting, setRejecting] = useState(null);
@@ -47,6 +48,21 @@ export default function Users() {
     }
   }, [business.id]);
   useEffect(() => { void load(); return () => { request.current += 1; }; }, [load]);
+
+  // Loaded apart from the lists, so a missing code never hides them.
+  const codeRequest = useRef(0);
+  const loadCode = useCallback(async () => {
+    const current = ++codeRequest.current;
+    setCode({ status: 'loading' });
+    try {
+      const value = await backend.getRegistrationCode(business.id);
+      if (current === codeRequest.current) setCode({ status: 'ready', value });
+    } catch (error) {
+      console.error(error);
+      if (current === codeRequest.current) setCode({ status: 'failed' });
+    }
+  }, [business.id]);
+  useEffect(() => { void loadCode(); return () => { codeRequest.current += 1; }; }, [loadCode]);
 
   const run = async (id, action, done) => {
     setBusyId(id);
@@ -68,8 +84,22 @@ export default function Users() {
         <Stack sx={{ gap: 4, maxWidth: 820 }}>
           <Section title={people?.pending.length ? `${people.pending.length} pendaftaran menunggu` : 'Pendaftaran'}>
             <Panel>
+              <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: { xs: 1, sm: 2 }, alignItems: { sm: 'center' }, justifyContent: 'space-between', px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+                <Box>
+                  <Box sx={{ fontWeight: 600 }}>Kode usaha</Box>
+                  <Box sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>Bagikan kepada calon kasir untuk diisi saat mendaftar.</Box>
+                </Box>
+                {code.status === 'loading' && <Skeleton width={120} height={32} />}
+                {code.status === 'ready' && <Box sx={{ fontSize: '1.25rem', fontWeight: 600, userSelect: 'all', flex: 'none' }}>{code.value}</Box>}
+                {code.status === 'failed' && (
+                  <Stack role="alert" direction="row" sx={{ gap: 1, alignItems: 'center', flex: 'none' }}>
+                    <Typography variant="body2">Kode belum bisa dimuat.</Typography>
+                    <Button onClick={loadCode}>Coba lagi</Button>
+                  </Stack>
+                )}
+              </Stack>
               {!people && <LoadingRows label="Memuat pendaftaran…" />}
-              {people && !people.pending.length && <Typography sx={{ p: 2, color: 'text.secondary' }}>Tidak ada pendaftaran yang menunggu. Kasir baru mendaftar sendiri dari halaman masuk.</Typography>}
+              {people && !people.pending.length && <Typography sx={{ p: 2, color: 'text.secondary' }}>Tidak ada pendaftaran yang menunggu. Kasir baru mendaftar dari halaman masuk dengan kode usaha ini.</Typography>}
               <Box component="ul" sx={list}>
                 {people?.pending.map(person => (
                   <Person key={person.user_id} name={person.display_name || 'Pengguna baru'} email={person.email} detail={`Mendaftar ${formatDate(person.created_at)}`}>

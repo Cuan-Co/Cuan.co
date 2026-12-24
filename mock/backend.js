@@ -1,5 +1,6 @@
 // In-memory stand-in for Supabase, used only by `npm run dev:mock`. Reloading the page resets it.
 // Sign in with admin@example.test, kasir@example.test, or baru@example.test and any password.
+// New signups use business code 4F7A2C9E.
 // Add ?fail=<method> to the address to make one backend method fail.
 const pause = value => new Promise(resolve => setTimeout(() => resolve(value), 150));
 const ago = (days, hour = 11) => { const date = new Date(Date.now() - days * 86400000); date.setHours(hour, 30, 0, 0); return date.toISOString(); };
@@ -42,6 +43,12 @@ let expenses = [{ id: id(), date: ago(0, 7), category: 'Operasional', descriptio
 let pending = [{ user_id: 'u-baru', display_name: 'Pendaftar Contoh', email: 'baru@example.test', created_at: ago(1) }];
 let members = [{ user_id: 'u-admin', display_name: 'Admin Contoh', email: 'admin@example.test', role: 'admin', joined_at: ago(90) }, { user_id: 'u-kasir', display_name: 'Kasir Contoh', email: 'kasir@example.test', role: 'cashier', joined_at: ago(60) }];
 
+const CODE = '4F7A2C9E';
+const isCode = value => value.replace(/[^0-9a-z]/gi, '').toUpperCase() === CODE;
+// Signups with an unknown code, waiting for the applicant to enter a valid one.
+const unassigned = new Set();
+const register = user => { pending = [...pending, { user_id: user.id, display_name: user.user_metadata.full_name, email: user.email, created_at: new Date().toISOString() }]; };
+
 const query = new URLSearchParams(window.location.search);
 let session = null;
 let listener = () => {};
@@ -54,9 +61,21 @@ const methods = {
     if (!USERS[email]) throw new Error('Invalid login credentials');
     return enter(USERS[email]);
   },
-  signUp: (_name, email) => { if (USERS[email]) throw new Error('User already registered'); return null; },
+  signUp: (name, email, _password, code) => {
+    if (USERS[email]) throw new Error('User already registered');
+    const user = { id: id(), email, user_metadata: { full_name: name } };
+    USERS[email] = user;
+    if (isCode(code)) register(user); else unassigned.add(user.id);
+    return enter(user);
+  },
   signOut: () => { enter(null); },
-  registrationStatus: () => 'pending',
+  registrationStatus: userId => (unassigned.has(userId) ? 'needs-code' : pending.some(entry => entry.user_id === userId) ? 'pending' : 'rejected'),
+  submitRegistrationCode: code => {
+    if (!isCode(code)) throw Object.assign(new Error('unknown code'), { code: '22023' });
+    unassigned.delete(session.user.id);
+    register(session.user);
+  },
+  getRegistrationCode: () => CODE,
   listBusinesses: userId => members.filter(member => member.user_id === userId).map(member => ({ id: 'b1', name: settings.name, role: member.role })),
   createBusiness: () => id(),
   loadBusiness: businessId => clone({

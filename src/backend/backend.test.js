@@ -57,3 +57,29 @@ it('raises the database error code for admin actions', async () => {
   routes['POST /rest/v1/rpc/set_business_member_role'] = { status: 400, body: { code: '23514', message: 'last admin' } };
   await expect(backend.setMemberRole('b1', 'u1', 'cashier')).rejects.toMatchObject({ code: '23514' });
 });
+
+it('sends the business code with a signup', async () => {
+  routes['POST /auth/v1/signup'] = { body: { id: 'u1', email: 'a@example.test' } };
+  await backend.signUp('Ani', 'a@example.test', 'contoh123', '4F7A2C9E');
+  expect(requests[0].body.data).toEqual({ full_name: 'Ani', business_code: '4F7A2C9E' });
+});
+
+it.each([
+  [{ status: 'pending', business_id: null }, 'needs-code'],
+  [{ status: 'pending', business_id: 'b1' }, 'pending'],
+  [{ status: 'rejected', business_id: null }, 'rejected'],
+  [null, 'none']
+])('reads registration %j as %s', async (row, expected) => {
+  routes['GET /rest/v1/registration_requests'] = { body: row ? [row] : [] };
+  expect(await backend.registrationStatus('u1')).toBe(expected);
+});
+
+it('still reads the status before the business_id column exists', async () => {
+  let calls = 0;
+  routes['GET /rest/v1/registration_requests'] = {
+    get status() { calls += 1; return calls === 1 ? 400 : 200; },
+    get body() { return calls === 0 ? { code: '42703', message: 'column does not exist' } : [{ status: 'pending' }]; }
+  };
+  expect(await backend.registrationStatus('u1')).toBe('pending');
+  expect(requests).toHaveLength(2);
+});
