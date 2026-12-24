@@ -1,0 +1,73 @@
+import { createPortal } from 'react-dom';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import Print from '@mui/icons-material/Print';
+import { useApp } from '../app-context.js';
+import { cash, formatDate, number } from '../lib/format.js';
+import { ReceiptPaper, TearLine } from './Paper.jsx';
+
+const Row = ({ label, value, strong }) => (
+  <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1.5, py: 0.25, fontWeight: strong ? 700 : 400, fontSize: strong ? '1.0625rem' : 'inherit' }}>
+    <Box component="span" sx={{ flex: 'none' }}>{label}</Box><Box component="span" sx={{ textAlign: 'right' }}>{value}</Box>
+  </Box>
+);
+
+export function Receipt({ sale }) {
+  const { data: { settings }, user } = useApp();
+  const ownName = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Kasir').trim();
+  const cashier = sale.cashierName || (sale.createdBy === user.id ? ownName : 'Kasir');
+  return (
+    <Box sx={{ fontSize: '0.8125rem', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
+      <Box sx={{ textAlign: 'center', whiteSpace: 'pre-line' }}>
+        {settings.receiptLogoUrl && <Box component="img" src={settings.receiptLogoUrl} alt="" width={130} height={65} sx={{ objectFit: 'contain' }} />}
+        <Box sx={{ fontWeight: 700, fontSize: '1.0625rem' }}>{settings.name}</Box>
+        {settings.receiptTagline && <div>{settings.receiptTagline}</div>}
+        {settings.receiptAddress && <div>{settings.receiptAddress}</div>}
+        {settings.receiptPhone && <div>{settings.receiptPhone}</div>}
+      </Box>
+      <TearLine sx={{ my: 1.25 }} />
+      {settings.receiptShowDate && <Row label="Tanggal" value={formatDate(sale.date, { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} />}
+      {settings.receiptShowCashier && <Row label="Kasir" value={cashier} />}
+      <Row label="No. transaksi" value={sale.id} />
+      {sale.status === 'Dibatalkan' && <Row strong label="Status" value="Dibatalkan" />}
+      {sale.status === 'Dibatalkan' && sale.reason && <Row label="Alasan" value={sale.reason} />}
+      <TearLine sx={{ my: 1.25 }} />
+      {sale.items.map((line, index) => (
+        <Box key={index} sx={{ mb: 0.75 }}>
+          <div>{line.name}</div>
+          <Row label={`${number(line.qty)} x ${cash(line.price)}`} value={cash(line.line)} />
+        </Box>
+      ))}
+      <TearLine sx={{ my: 1.25 }} />
+      <Row label="Subtotal" value={cash(sale.subtotal)} />
+      {sale.discount > 0 && <Row label="Diskon" value={`-${cash(sale.discount)}`} />}
+      {sale.tax > 0 && <Row label="Pajak" value={cash(sale.tax)} />}
+      <Row strong label="Total" value={cash(sale.total)} />
+      <Row label={sale.method} value={cash(sale.received)} />
+      {sale.method === 'Tunai' && <Row label="Kembalian" value={cash(sale.change)} />}
+      {settings.receiptFooter && <Box sx={{ textAlign: 'center', whiteSpace: 'pre-line', mt: 2 }}>{settings.receiptFooter}</Box>}
+    </Box>
+  );
+}
+
+export function ReceiptDialog({ sale, justPaid, onClose }) {
+  return (
+    <>
+      <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="receipt-title">
+        <DialogTitle id="receipt-title">{justPaid ? 'Transaksi tersimpan' : 'Struk transaksi'}</DialogTitle>
+        <DialogContent sx={{ bgcolor: 'background.default', py: '20px !important' }}>
+          <ReceiptPaper sx={{ maxWidth: 320, mx: 'auto', px: 2.5, pt: 2.5 }}><Box sx={{ pb: 2 }}><Receipt sale={sale} /></Box></ReceiptPaper>
+        </DialogContent>
+        <DialogActions sx={{ pt: '16px !important' }}>
+          <Button startIcon={<Print />} variant={justPaid ? 'outlined' : 'contained'} onClick={() => window.print()}>Cetak struk</Button>
+          <Button variant={justPaid ? 'contained' : 'text'} onClick={onClose}>{justPaid ? 'Transaksi baru' : 'Tutup'}</Button>
+        </DialogActions>
+      </Dialog>
+      {createPortal(<div className="print-only" aria-hidden="true"><Receipt sale={sale} /></div>, document.body)}
+    </>
+  );
+}
