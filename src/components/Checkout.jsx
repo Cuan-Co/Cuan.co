@@ -16,6 +16,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { backend } from '#backend';
 import { useApp } from '../app-context.js';
 import { cash } from '../lib/format.js';
+import { lineTotal } from '../lib/pos.js';
 import { brand } from '../theme.js';
 import { MoneyField } from './common.jsx';
 import { LedgerRow } from './Paper.jsx';
@@ -40,7 +41,7 @@ export default function Checkout({ totals, onClose, onPaid }) {
     const paid = isCash ? Number(received) : totals.total;
     const lines = cart.map(({ id, qty }) => {
       const { name, type, unit, price, cost, track } = items.find(item => item.id === id);
-      return { id, name, type, unit, qty, price, cost, line: Math.round(price * qty), track };
+      return { id, name, type, unit, qty, price, cost, line: lineTotal(price, qty), track };
     });
     let result;
     try {

@@ -6,12 +6,16 @@ export const tracksStock = item => item.type === 'Barang' && item.track;
 export const isLowStock = item => tracksStock(item) && item.active && item.stock <= item.min;
 export const quantityStep = item => (item.type === 'Jasa' ? 0.5 : 1);
 
+export const lineTotal = (price, qty) => Math.round(price * qty);
+
+// checkout_sale in Supabase must round the same way, or exact cash is rejected.
 export function cartTotals(cart, items, discount, settings) {
   const priceOf = new Map(items.map(item => [item.id, item.price]));
-  const subtotal = sum(cart, line => (priceOf.get(line.id) || 0) * line.qty);
+  const subtotal = sum(cart, line => lineTotal(priceOf.get(line.id) || 0, line.qty));
   const maxDiscount = Math.floor(subtotal * Number(settings.maxDiscount ?? 100) / 100);
   const applied = Math.min(Math.max(0, Number(discount) || 0), maxDiscount);
-  const tax = Math.round((subtotal - applied) * (Number(settings.tax) || 0) / 100);
+  // Whole hundredths of a percent keep the half-rupiah cases exact.
+  const tax = Math.round((subtotal - applied) * Math.round((Number(settings.tax) || 0) * 100) / 10000);
   return { subtotal, maxDiscount, discount: applied, tax, total: subtotal - applied + tax };
 }
 

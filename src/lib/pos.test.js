@@ -11,6 +11,12 @@ describe('cartTotals', () => {
     expect(cartTotals(cart, items, 2500, { tax: 10, maxDiscount: 100 }))
       .toEqual({ subtotal: 32500, maxDiscount: 32500, discount: 2500, tax: 3000, total: 33000 });
   });
+  it('keeps every amount in whole rupiah', () => {
+    const tea = { ...rice, price: 12000 };
+    expect(cartTotals([{ id: 'a', qty: 1 }], [tea], 258, { tax: 10, maxDiscount: 100 })).toMatchObject({ tax: 1174, total: 12916 });
+    expect(cartTotals([{ id: 'b', qty: 0.5 }], [{ ...ironing, price: 2501 }], 0, { tax: 0, maxDiscount: 100 })).toMatchObject({ subtotal: 1251, total: 1251 });
+    expect(cartTotals([{ id: 'a', qty: 1 }], [{ ...rice, price: 50 }], 0, { tax: 1.15, maxDiscount: 100 }).tax).toBe(1);
+  });
   it('limits the discount to the configured maximum, including 0%', () => {
     expect(cartTotals(cart, items, 9999, { tax: 0, maxDiscount: 10 }).discount).toBe(3250);
     expect(cartTotals(cart, items, 9999, { tax: 0, maxDiscount: 0 }).discount).toBe(0);
