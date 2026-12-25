@@ -4,14 +4,19 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import InputAdornment from '@mui/material/InputAdornment';
+import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { backend } from '#backend';
 import { useApp } from '../app-context.js';
+import AccountCodes from '../components/AccountCodes.jsx';
+import { BooksGate, useBooks } from '../components/Books.jsx';
 import { MoneyField, PageHeader } from '../components/common.jsx';
 import ImageField from '../components/ImageField.jsx';
+import OpeningBalance from '../components/OpeningBalance.jsx';
+import { TAX_KINDS } from '../lib/books.js';
 import { today } from '../lib/format.js';
 
 const TEXT_FIELDS = ['name', 'receiptTagline', 'receiptAddress', 'receiptPhone', 'receiptFooter'];
@@ -40,6 +45,8 @@ function download(data) {
 export default function Settings() {
   const { business, data, notify, refresh } = useApp();
   const saved = data.settings;
+  const books = useBooks();
+  const opening = books.books?.opening;
   const [form, setForm] = useState(saved);
   const [logo, setLogo] = useState(noImage);
   const [qris, setQris] = useState(noImage);
@@ -49,6 +56,8 @@ export default function Settings() {
   const text = (name, label, max, extra) => (
     <TextField label={label} value={form[name]} onChange={event => set(name)(event.target.value)} {...extra} slotProps={{ htmlInput: { maxLength: max } }} />
   );
+  const collectsTax = form.taxKind !== 'none';
+  const taxProblem = !form.taxKind ? 'Pilih jenis pajak yang dipungut.' : collectsTax && !(Number(form.tax) > 0) ? 'Isi persentase pajak, atau pilih Tidak memungut.' : '';
   const badPercent = value => String(value).trim() === '' || !(Number(value) >= 0 && Number(value) <= 100);
   const percent = (name, label, step) => (
     <TextField
@@ -63,13 +72,14 @@ export default function Settings() {
     event.preventDefault();
     if (busy) return;
     if (!form.name.trim()) { setProblem('Nama usaha wajib diisi.'); return; }
-    if (badPercent(form.tax) || badPercent(form.maxDiscount)) { setProblem('Pajak dan diskon maksimal harus antara 0 dan 100.'); return; }
+    if ((collectsTax && badPercent(form.tax)) || badPercent(form.maxDiscount)) { setProblem('Pajak dan diskon maksimal harus antara 0 dan 100.'); return; }
+    if (taxProblem) { setProblem(taxProblem); return; }
     setBusy(true);
     setProblem('');
     try {
       await backend.saveSettings(business.id, {
         ...form, ...Object.fromEntries(TEXT_FIELDS.map(name => [name, form[name].trim()])),
-        tax: Number(form.tax), maxDiscount: Number(form.maxDiscount), opening: Number(form.opening) || 0,
+        tax: collectsTax ? Number(form.tax) : 0, maxDiscount: Number(form.maxDiscount), opening: opening ? saved.opening : Number(form.opening) || 0,
         qrisImageFile: qris.file, removeQrisImage: qris.remove, receiptLogoFile: logo.file, removeReceiptLogo: logo.remove
       });
       notify('Pengaturan tersimpan.');
@@ -89,8 +99,14 @@ export default function Settings() {
       <Box component="form" noValidate onSubmit={submit}>
         <Group title="Usaha" note="Dipakai untuk menghitung transaksi dan laporan.">
           {text('name', 'Nama usaha', 120, { required: true })}
-          <Stack direction="row" sx={{ gap: 2 }}>{percent('tax', 'Pajak', 0.1)}{percent('maxDiscount', 'Diskon maksimal', 1)}</Stack>
-          <MoneyField label="Saldo kas awal" value={form.opening} onChange={set('opening')} />
+          <Stack direction="row" sx={{ gap: 2 }}>
+            <TextField select label="Pajak yang dipungut" value={form.taxKind} onChange={event => set('taxKind')(event.target.value)} error={!form.taxKind} helperText={form.taxKind ? '' : `Pajak ${saved.tax}% sudah dipakai di kasir. Pilih jenisnya.`}>
+              {Object.entries(TAX_KINDS).map(([id, label]) => <MenuItem key={id} value={id} sx={{ minHeight: 44 }}>{label}</MenuItem>)}
+            </TextField>
+            {collectsTax && percent('tax', 'Persentase pajak', 0.1)}
+          </Stack>
+          {percent('maxDiscount', 'Diskon maksimal', 1)}
+          <MoneyField label="Saldo kas awal" value={opening ? saved.opening : form.opening} onChange={set('opening')} disabled={!!opening} helperText={opening ? 'Sekarang memakai kas tunai di Saldo awal neraca, di bawah halaman ini.' : ''} />
         </Group>
         <Group title="Struk" note="Tampil saat struk dibuka atau dicetak. Kolom kosong tidak dicetak.">
           <ImageField label="Logo struk" note="Dicetak di bagian atas." savedUrl={saved.receiptLogoUrl} removable={!!saved.receiptLogoPath} value={logo} onChange={setLogo} />
@@ -108,6 +124,12 @@ export default function Settings() {
           <Button type="submit" variant="contained" loading={busy}>Simpan pengaturan</Button>
         </Box>
       </Box>
+      <Group title="Saldo awal neraca" note="Titik mulai laporan keuangan: uang, stok, aset, dan utang usaha.">
+        <BooksGate state={books}>{() => <OpeningBalance opening={opening} reload={books.reload} />}</BooksGate>
+      </Group>
+      <Group title="Kode akun" note="Dipakai di jurnal dan neraca saldo pada laporan Excel.">
+        <AccountCodes />
+      </Group>
       <Group title="Salinan data" note="Katalog, transaksi, biaya, dan pengaturan usaha ini.">
         <div><Button variant="outlined" onClick={() => download(data)}>Unduh data (JSON)</Button></div>
       </Group>

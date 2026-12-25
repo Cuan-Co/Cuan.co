@@ -5,6 +5,8 @@ Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend di
 ## Fitur
 
 - Katalog barang dan jasa, kasir, struk yang dapat disesuaikan dari menu Pengaturan, pembatalan transaksi, biaya, dan laporan.
+- Laporan keuangan dalam PDF dan Excel: laba rugi, neraca, arus kas, dan jurnal. Bulan yang sudah diserahkan dapat dikunci.
+- Admin dapat mengisi saldo awal neraca serta mencatat pembelian stok, modal, prive, utang, dan aset tetap.
 - Admin dapat menghapus barang atau jasa dari katalog. Item dengan riwayat stok diarsipkan agar riwayat stok dan pembatalan transaksi tetap berfungsi.
 - Pembayaran tunai dan QRIS statis per usaha. Admin mengunggah gambar QRIS dari pengaturan; kasir memeriksa dana masuk sebelum mengonfirmasi transaksi.
 - Pendaftaran akun kasir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.

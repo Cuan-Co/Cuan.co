@@ -83,3 +83,63 @@ it('still reads the status before the business_id column exists', async () => {
   expect(await backend.registrationStatus('u1')).toBe('pending');
   expect(requests).toHaveLength(2);
 });
+
+const tea = { code: 'A', name: 'Teh', type: 'Barang', category: 'Umum', unit: 'pcs', price: 9000, cost: 5000, track: true, stock: 3, min: 0, active: true };
+
+it('records the first stock of a new item as a purchase', async () => {
+  routes = { 'POST /rest/v1/catalog_items': { status: 201, body: { id: 'i9' } }, 'POST /rest/v1/rpc/record_stock_purchase': { body: {} } };
+  await backend.saveItem('b1', { ...tea, source: 'payable' }, undefined, {});
+  expect(requests[1].body).toEqual({ p_business_id: 'b1', p_item_id: 'i9', p_quantity: 3, p_total_cost: 15000, p_payment_method: 'payable' });
+});
+
+it('removes a new item when its first stock cannot be recorded', async () => {
+  routes = {
+    'POST /rest/v1/catalog_items': { status: 201, body: { id: 'i9' } },
+    'POST /rest/v1/rpc/adjust_stock': { status: 400, body: { code: '22023', message: 'gagal' } },
+    'DELETE /rest/v1/catalog_items': { body: [] }
+  };
+  await expect(backend.saveItem('b1', { ...tea, source: 'owner_capital' }, undefined, {})).rejects.toMatchObject({ message: 'gagal' });
+  expect(requests.at(-1).method).toBe('DELETE');
+});
+
+it('leaves the average cost alone unless it was edited, and sends the reason for a stock change', async () => {
+  routes = { 'PATCH /rest/v1/catalog_items': { body: [] }, 'POST /rest/v1/rpc/adjust_stock': { body: {} } };
+  const item = { ...tea, id: 'i1', cost: 3333.33 };
+  await backend.saveItem('b1', { ...item, stock: 1, reason: 'damaged' }, item, {});
+  expect(requests[0].body).not.toHaveProperty('unit_cost');
+  expect(requests[1].body).toMatchObject({ p_new_quantity: 1, p_reason: 'damaged' });
+  await backend.saveItem('b1', { ...item, cost: 4000 }, item, {});
+  expect(requests[2].body.unit_cost).toBe(4000);
+});
+
+it('loads the books, with no opening before the balance sheet starts', async () => {
+  const count = { 'content-range': '0-0/1' };
+  routes = {
+    'GET /rest/v1/financial_openings': { body: [] },
+    'GET /rest/v1/stock_purchases': { headers: count, body: [{ id: 'p1', purchase_number: 'PB-1', created_at: '2027-01-02T01:00:00+00:00', quantity: '2.000', total_cost: '900', payment_method: 'cash' }] },
+    'GET /rest/v1/financial_entries': { headers: count, body: [] }
+  };
+  const books = await backend.loadBooks('b1');
+  expect(books.opening).toBeNull();
+  expect(books.purchases[0]).toMatchObject({ number: 'PB-1', date: '2027-01-02T01:00:00.000Z', quantity: 2, total: 900 });
+});
+
+it('sends an asset purchase in the shape the database function expects', async () => {
+  routes['POST /rest/v1/rpc/record_financial_entry'] = { body: {} };
+  await backend.recordEntry('b1', { kind: 'buy_asset', date: '2027-01-02', amount: 500, account: 'cash', description: 'Rak', purpose: 'stock', assetKind: 'group_1', months: 48 });
+  expect(requests[0].body).toEqual({
+    p_business_id: 'b1', p_kind: 'buy_asset', p_entry_date: '2027-01-02', p_amount: 500, p_account: 'cash',
+    p_description: 'Rak', p_purpose: null, p_asset: { kind: 'group_1', months: 48 }
+  });
+});
+
+it('reads the opening and the last lock, and asks for a report without rows', async () => {
+  routes = {
+    'GET /rest/v1/financial_openings': { body: [{ activated_at: '2026-11-01T00:00:00+07:00', cash: '5' }] },
+    'GET /rest/v1/period_locks': { body: [{ through: '2026-11-30' }] },
+    'POST /rest/v1/rpc/get_financial_report': { body: { net_profit: 1 } }
+  };
+  expect(await backend.loadLedger('b1')).toMatchObject({ opening: { date: '2026-10-31T17:00:00.000Z', cash: 5 }, lockedThrough: '2026-11-30' });
+  await backend.getReport('b1', '2026-11-01', '2026-11-30', false);
+  expect(requests.at(-1).body).toEqual({ p_business_id: 'b1', p_from: '2026-11-01', p_to: '2026-11-30', p_rows: false });
+});

@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   // `npm run dev:mock` swaps Supabase for in-memory sample data.
   resolve: mode === 'mock' ? { alias: { '#backend': local('./mock/backend.js') } } : { alias: { '#backend': local('./src/backend/index.js') } },
+  // PGlite finds its WebAssembly next to its own files. Only the mock uses it.
+  optimizeDeps: mode === 'mock' ? { exclude: ['@electric-sql/pglite'] } : {},
   server: { port: Number(process.env.PORT) || 5500 },
-  test: { include: ['src/**/*.test.js'] }
+  test: { include: ['src/**/*.test.js', 'supabase/tests/*.test.js'] }
 }));

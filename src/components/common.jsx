@@ -71,10 +71,10 @@ export function MoneyField({ value, onChange, slotProps, ...props }) {
   );
 }
 
-export function DateRange({ from, to, onChange }) {
+export function DateRange({ from, to, onChange, latest, disabled }) {
   const field = (label, name, value, limits) => (
     <TextField
-      type="date" label={label} value={value} fullWidth={false} sx={{ flex: { xs: 1, sm: '0 0 170px' }, minWidth: 0 }}
+      type="date" label={label} value={value} disabled={disabled} fullWidth={false} sx={{ flex: { xs: 1, sm: '0 0 170px' }, minWidth: 0 }}
       onChange={event => { if (event.target.value) onChange({ from, to, [name]: event.target.value }); }}
       slotProps={{ inputLabel: { shrink: true }, htmlInput: limits }}
     />
@@ -82,7 +82,7 @@ export function DateRange({ from, to, onChange }) {
   return (
     <Stack direction="row" sx={{ gap: 1.5, width: { xs: '100%', sm: 'auto' } }}>
       {field('Dari', 'from', from, { max: to })}
-      {field('Sampai', 'to', to, { min: from })}
+      {field('Sampai', 'to', to, { min: from, max: latest })}
     </Stack>
   );
 }

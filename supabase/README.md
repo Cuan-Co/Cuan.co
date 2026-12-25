@@ -19,11 +19,19 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 13. Jalankan `migrations/202612220001_archive_catalog_items_with_stock_history.sql`.
 14. Jalankan `migrations/202612240001_checkout_whole_rupiah.sql`.
 15. Jalankan `migrations/202612240002_scope_registrations_to_business.sql`.
-16. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+16. Jalankan `migrations/202612250001_financial_records.sql`.
+17. Jalankan `migrations/202612250002_financial_report.sql`.
+18. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Langkah di atas hanya untuk proyek baru yang masih kosong. Pada proyek yang sudah dipakai, jangan menjalankan ulang migrasi lama. Jalankan hanya file migrasi yang belum pernah diterapkan.
 
 Pada proyek yang sudah dipakai, jalankan `202612240002_scope_registrations_to_business.sql` tepat sebelum menerbitkan frontend yang meminta kode usaha. Pendaftaran dari frontend lama tidak membawa kode, jadi tidak terlihat admin sampai pendaftar mengisi kode di frontend baru.
+
+Jalankan `202612250001_financial_records.sql` sebelum menerbitkan frontend yang memakai saldo awal neraca dan pembelian stok. Frontend lama tetap berjalan setelah migrasi ini. File ini mengganti fungsi `adjust_stock` dan `cancel_sale`, jadi simpan dulu definisi kedua fungsi itu dari proyek dan bandingkan dengan versi di repositori.
+
+Lalu jalankan `202612250002_financial_report.sql`. File ini menambah fungsi laporan keuangan, kunci periode, dan kode akun, tanpa mengubah data yang ada.
+
+Langkah lengkapnya, dari pemeriksaan dan cadangan sampai verifikasi, ada di [deploy/README.md](deploy/README.md).
 
 ## Pendaftaran dan akses
 
@@ -61,6 +69,12 @@ Pemilik usaha otomatis menjadi anggota `admin`. Admin tersebut dapat membuat usa
 - `catalog_items`: barang/jasa, harga, modal per unit, dan stok opsional.
 - `sales`, `sale_items`, `stock_movements`: transaksi, rincian saat transaksi, dan riwayat pergerakan stok.
 - `expenses`: biaya usaha.
+- `stock_purchases`: pembelian stok beserta cara bayarnya.
+- `financial_openings`, `financial_opening_items`, `financial_opening_changes`: saldo awal neraca, persediaan awal per barang, dan riwayat perbaikannya.
+- `financial_entries`, `fixed_assets`: modal, prive, utang, pinjaman, pindah dana, dan aset tetap.
+- `inventory_value_changes`: perubahan nilai persediaan tanpa perubahan jumlah.
+
+Tabel saldo awal, pembelian, dana, aset, dan nilai persediaan hanya dapat dibaca admin, dan hanya ditulis lewat fungsi database: `activate_financial_report`, `update_financial_opening`, `record_stock_purchase`, `cancel_stock_purchase`, `record_financial_entry`, dan `cancel_financial_entry`.
 
 `checkout_sale` menghitung nilai dari harga dan pajak di database dalam rupiah bulat, memeriksa stok, lalu menyimpan transaksi dan pergerakan stok dalam satu transaksi database. `cancel_sale` memerlukan peran admin, alasan pembatalan, dan mengembalikan stok secara atomik. Fungsi admin mengelola pendaftaran dan peran pengguna.
 

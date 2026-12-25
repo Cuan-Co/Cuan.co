@@ -82,11 +82,15 @@ async function createBusiness(name) {
 async function loadBusiness(businessId) {
   const results = await Promise.all([
     client.from('businesses').select('id, name').eq('id', businessId).single(),
-    client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date').eq('business_id', businessId).single(),
+    client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind').eq('business_id', businessId).single(),
     client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
     loadSales(businessId),
     loadExpenses(businessId)
   ]);
+  // The register must open even if the newest migration has not run yet.
+  if (results[1].error && /tax_kind/.test(results[1].error.message || '')) {
+    results[1] = await client.from('business_settings').select('*').eq('business_id', businessId).single();
+  }
   if (results[1].error && /receipt_(logo_path|tagline|address|phone|footer|show_cashier|show_date)/i.test(results[1].error.message || '')) {
     results[1] = await client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path').eq('business_id', businessId).single();
   }
@@ -117,6 +121,7 @@ async function loadBusiness(businessId) {
       settings: {
         name: business.name,
         tax: number(settings.tax_percent),
+        taxKind: settings.tax_kind || '',
         maxDiscount: number(settings.max_discount_percent),
         opening: number(settings.opening_cash),
         qrisImagePath: settings.qris_image_path || '',
@@ -145,7 +150,7 @@ async function loadBusiness(businessId) {
         discount: number(row.discount), tax: number(row.tax), total: number(row.total),
         received: number(row.amount_received), change: number(row.change_due),
         status: row.status === 'completed' ? 'Selesai' : 'Dibatalkan',
-        reason: row.cancellation_reason || '',
+        reason: row.cancellation_reason || '', returnedOn: row.returned_on || '',
         items: (row.sale_items || []).map(line => ({
           id: line.catalog_item_id || line.id, name: line.item_name,
           type: line.item_type === 'product' ? 'Barang' : 'Jasa',
@@ -163,6 +168,12 @@ async function loadBusiness(businessId) {
   };
 }
 
+async function adjustStock(businessId, itemId, quantity, note, reason) {
+  return result(await client.rpc('adjust_stock', {
+    p_business_id: businessId, p_item_id: itemId, p_new_quantity: quantity, p_note: note, p_reason: reason
+  }));
+}
+
 async function saveItem(businessId, next, previous) {
   const track = !!next.track && next.type === 'Barang';
   const values = {
@@ -178,10 +189,14 @@ async function saveItem(businessId, next, previous) {
       .insert({ ...values, business_id: businessId, stock_qty: 0 })
       .select('id').single());
     if (track && next.stock > 0) {
-      result(await client.rpc('adjust_stock', {
-        p_business_id: businessId, p_item_id: row.id,
-        p_new_quantity: next.stock, p_note: 'Stok awal'
-      }));
+      try {
+        if (next.source === 'owner_capital') await adjustStock(businessId, row.id, next.stock, 'Stok awal', 'owner_capital');
+        else await recordPurchase(businessId, { itemId: row.id, quantity: next.stock, total: Math.round(next.stock * next.cost), method: next.source });
+      } catch (error) {
+        // Without this, saving again would stop at "code already used". An item with stock is not deleted.
+        await client.from('catalog_items').delete().eq('business_id', businessId).eq('id', row.id).eq('stock_qty', 0);
+        throw error;
+      }
     }
     return row.id;
   }
@@ -192,18 +207,14 @@ async function saveItem(businessId, next, previous) {
     throw new Error('Aktifkan item terlebih dahulu sebelum mengubah stoknya.');
   }
   if (previous.track && !track && previous.stock !== 0) {
-    result(await client.rpc('adjust_stock', {
-      p_business_id: businessId, p_item_id: previous.id,
-      p_new_quantity: 0, p_note: 'Pelacakan stok dinonaktifkan'
-    }));
+    await adjustStock(businessId, previous.id, 0, 'Pelacakan stok dinonaktifkan', next.reason);
   }
+  // A purchase may have changed the average cost while the form was open, so send the cost only if it was edited.
+  if (Number(next.cost) === Number(previous.cost)) delete values.unit_cost;
   result(await client.from('catalog_items').update(values)
     .eq('business_id', businessId).eq('id', previous.id));
   if (track && Number(previous.stock) !== Number(next.stock)) {
-    result(await client.rpc('adjust_stock', {
-      p_business_id: businessId, p_item_id: previous.id,
-      p_new_quantity: next.stock, p_note: 'Penyesuaian stok dari katalog'
-    }));
+    await adjustStock(businessId, previous.id, next.stock, 'Penyesuaian stok dari katalog', next.reason);
   }
   return previous.id;
 }
@@ -293,6 +304,7 @@ async function saveSettings(businessId, settings) {
     result(await client.from('businesses').update({ name: settings.name }).eq('id', businessId));
     result(await client.from('business_settings').update({
       tax_percent: settings.tax,
+      tax_kind: settings.taxKind || null,
       max_discount_percent: settings.maxDiscount,
       opening_cash: settings.opening,
       qris_image_path: qrisImagePath || null,
@@ -321,7 +333,114 @@ async function saveSettings(businessId, settings) {
   return true;
 }
 
+const readOpening = row => row && {
+  date: new Date(row.activated_at).toISOString(), cash: number(row.cash), bank: number(row.bank), receivable: number(row.receivable),
+  payable: number(row.payable), loan: number(row.loan), tax: number(row.tax_payable),
+  inventory: number(row.inventory), assets: number(row.fixed_assets), capital: number(row.capital)
+};
+const openingRow = businessId => client.from('financial_openings').select('*').eq('business_id', businessId).maybeSingle();
+
+/** Where the financial report starts and how far it is locked. Admin only. */
+async function loadLedger(businessId) {
+  const [opening, lock] = await Promise.all([
+    openingRow(businessId),
+    client.from('period_locks').select('through').eq('business_id', businessId).is('unlocked_at', null)
+      .order('through', { ascending: false }).limit(1).maybeSingle()
+  ]);
+  return { opening: readOpening(result(opening)), lockedThrough: result(lock)?.through || '' };
+}
+
+/** Balance sheet records. Admin only; `opening` is null until the opening balance is saved. */
+async function loadBooks(businessId) {
+  const list = table => fetchAll(() => client.from(table).select('*', { count: 'exact' })
+    .eq('business_id', businessId).order('created_at', { ascending: false }).order('id'));
+  const [opening, purchases, entries] = await Promise.all([
+    openingRow(businessId),
+    list('stock_purchases'), list('financial_entries')
+  ]);
+  return {
+    opening: readOpening(result(opening)),
+    purchases: [...purchases.values()].map(row => ({
+      id: row.id, number: row.purchase_number, date: new Date(row.created_at).toISOString(), itemId: row.catalog_item_id,
+      name: row.item_name, unit: row.unit, quantity: number(row.quantity), total: number(row.total_cost),
+      method: row.payment_method, cancelledAt: row.cancelled_at, reason: row.cancellation_reason || ''
+    })),
+    entries: [...entries.values()].map(row => ({
+      id: row.id, number: row.entry_number, kind: row.kind, date: row.entry_date, createdAt: row.created_at, amount: number(row.amount),
+      account: row.account, purpose: row.purpose, description: row.description,
+      cancelledAt: row.cancelled_at, reason: row.cancellation_reason || ''
+    }))
+  };
+}
+
+const openingAmounts = value => ({
+  p_cash: value.cash, p_bank: value.bank, p_receivable: value.receivable,
+  p_payable: value.payable, p_loan: value.loan, p_tax_payable: value.tax
+});
+
+async function saveOpening(businessId, value) {
+  return result(await client.rpc('activate_financial_report', {
+    p_business_id: businessId, ...openingAmounts(value),
+    p_assets: value.assets.map(asset => ({ name: asset.name, kind: asset.kind, value: asset.cost, months: asset.months })),
+    p_item_costs: value.itemCosts.map(item => ({ item_id: item.id, unit_cost: item.cost }))
+  }));
+}
+
+async function updateOpening(businessId, value) {
+  return result(await client.rpc('update_financial_opening', { p_business_id: businessId, ...openingAmounts(value) }));
+}
+
+async function recordPurchase(businessId, { itemId, quantity, total, method }) {
+  return result(await client.rpc('record_stock_purchase', {
+    p_business_id: businessId, p_item_id: itemId, p_quantity: quantity, p_total_cost: total, p_payment_method: method
+  }));
+}
+
+async function cancelPurchase(purchaseId, reason) {
+  return result(await client.rpc('cancel_stock_purchase', { p_purchase_id: purchaseId, p_reason: reason }));
+}
+
+async function recordEntry(businessId, entry) {
+  return result(await client.rpc('record_financial_entry', {
+    p_business_id: businessId, p_kind: entry.kind, p_entry_date: entry.date, p_amount: entry.amount,
+    p_account: entry.account, p_description: entry.description,
+    p_purpose: entry.kind === 'pay_payable' ? entry.purpose : null,
+    p_asset: entry.kind === 'buy_asset' ? { kind: entry.assetKind, months: entry.months } : null
+  }));
+}
+
+async function cancelEntry(entryId, reason) {
+  return result(await client.rpc('cancel_financial_entry', { p_entry_id: entryId, p_reason: reason }));
+}
+
+/** Without `rows` the answer has the totals only, which is enough to show before a lock. */
+async function getReport(businessId, from, to, rows = true) {
+  return result(await client.rpc('get_financial_report', { p_business_id: businessId, p_from: from, p_to: to, p_rows: rows }));
+}
+
+async function getCash(businessId, from, to) {
+  return result(await client.rpc('get_cash_summary', { p_business_id: businessId, p_from: from, p_to: to }));
+}
+
+async function lockPeriod(businessId, through) {
+  return result(await client.rpc('lock_period', { p_business_id: businessId, p_through: through }));
+}
+
+async function unlockPeriod(businessId, reason) {
+  return result(await client.rpc('unlock_period', { p_business_id: businessId, p_reason: reason }));
+}
+
+async function listAccounts(businessId) {
+  return result(await client.rpc('list_financial_accounts', { p_business_id: businessId }));
+}
+
+async function saveAccountCodes(businessId, codes) {
+  return result(await client.rpc('set_account_codes', { p_business_id: businessId, p_codes: codes }));
+}
+
 export const data = {
   listBusinesses, createBusiness, loadBusiness, saveItem,
-  setItemActive, deleteItem, checkout, cancelSale, addExpense, saveSettings
+  setItemActive, deleteItem, checkout, cancelSale, addExpense, saveSettings,
+  loadBooks, saveOpening, updateOpening, recordPurchase, cancelPurchase, recordEntry, cancelEntry,
+  loadLedger, getReport, getCash, lockPeriod, unlockPeriod, listAccounts, saveAccountCodes
 };

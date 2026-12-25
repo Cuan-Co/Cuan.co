@@ -41,6 +41,7 @@ export function cartProblem(cart, items) {
 }
 
 const costOf = sales => sum(sales, sale => sum(sale.items, line => line.cost * line.qty));
+const unitsOf = sales => sum(sales, sale => sum(sale.items, line => line.qty));
 const inRange = (date, from, to) => { const key = keyDate(date); return key >= from && key <= to; };
 export const between = (rows, from, to) => rows.filter(row => inRange(row.date, from, to));
 export const newestFirst = rows => [...rows].sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -67,20 +68,24 @@ export function lastSevenDays(sales, now = new Date()) {
 }
 
 export function periodReport(data, from, to) {
-  const sales = between(data.sales, from, to).filter(isCompleted);
+  // A sale cancelled after its month was locked stays on its date and is returned on another one.
+  const sales = between(data.sales, from, to).filter(sale => isCompleted(sale) || sale.returnedOn);
+  const returned = data.sales.filter(sale => sale.returnedOn && sale.returnedOn >= from && sale.returnedOn <= to);
   const expenses = between(data.expenses, from, to);
   const gross = sum(sales, sale => sale.subtotal);
   const discount = sum(sales, sale => sale.discount);
-  const net = gross - discount;
-  const cost = costOf(sales);
+  const returns = sum(returned, sale => sale.subtotal - sale.discount);
+  const net = gross - discount - returns;
+  const cost = costOf(sales) - costOf(returned);
   const expense = sum(expenses, entry => entry.amount);
   const cashIn = sum(sales.filter(sale => sale.method === 'Tunai'), sale => sale.total);
-  const cashOut = sum(expenses.filter(entry => entry.method === 'Tunai'), entry => entry.amount);
+  const cashOut = sum(expenses.filter(entry => entry.method === 'Tunai'), entry => entry.amount)
+    + sum(returned.filter(sale => sale.method === 'Tunai'), sale => sale.total);
   return {
-    sales, gross, discount, net, cost, expense, cashIn, cashOut,
+    sales, returned, returns, gross, discount, net, cost, expense, cashIn, cashOut,
     expenseCount: expenses.length,
-    tax: sum(sales, sale => sale.tax),
-    units: sum(sales, sale => sum(sale.items, line => line.qty)),
+    tax: sum(sales, sale => sale.tax) - sum(returned, sale => sale.tax),
+    units: unitsOf(sales) - unitsOf(returned),
     profit: net - cost - expense,
     opening: data.settings.opening,
     closing: data.settings.opening + cashIn - cashOut

@@ -89,6 +89,7 @@ export const theme = createTheme({
         head: { fontWeight: 600, fontSize: '0.8125rem', color: '#55625b', whiteSpace: 'nowrap' }
       }
     },
+    MuiTab: { styleOverrides: { root: { minHeight: 48, fontSize: '0.9375rem', '&.Mui-focusVisible': { outlineOffset: -3 } } } },
     MuiTablePagination: { defaultProps: { labelDisplayedRows: ({ from, to, count }) => `${from} sampai ${to} dari ${count}` } },
     MuiDialogTitle: { styleOverrides: { root: { fontSize: '1.25rem', fontWeight: 700, paddingBottom: 8 } } },
     MuiDialogActions: { styleOverrides: { root: { padding: '12px 24px 20px', gap: 4 } } },

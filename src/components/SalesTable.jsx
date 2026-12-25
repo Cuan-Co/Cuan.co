@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
@@ -13,7 +13,7 @@ import BlockOutlined from '@mui/icons-material/BlockOutlined';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { backend } from '#backend';
 import { useApp } from '../app-context.js';
-import { cash, formatDateTime, number } from '../lib/format.js';
+import { cash, formatDate, formatDateTime, keyDate, number } from '../lib/format.js';
 import { ConfirmDialog, Panel } from './common.jsx';
 import { ReceiptDialog } from './Receipt.jsx';
 
@@ -26,8 +26,27 @@ const Status = ({ sale }) => (cancelled(sale) ? (
   <Box sx={{ color: 'error.main', fontWeight: 600 }}>
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}><BlockOutlined aria-hidden="true" sx={{ fontSize: 16 }} />Dibatalkan</Box>
     {sale.reason && <Box sx={{ fontWeight: 400, color: 'text.secondary' }}>{sale.reason}</Box>}
+    {sale.returnedOn && <Box sx={{ fontWeight: 400, color: 'text.secondary' }}>Retur {formatDate(sale.returnedOn)}</Box>}
   </Box>
 ) : 'Selesai');
+
+/** Says so when the sale's month is locked: it then becomes a return dated today (FR-38). */
+function LockedNote({ sale }) {
+  const { business } = useApp();
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    let active = true;
+    backend.loadLedger(business.id)
+      .then(({ opening, lockedThrough }) => { if (active) setLocked(!!opening && sale.date > opening.date && keyDate(sale.date) <= lockedThrough); })
+      .catch(error => console.warn('Kunci periode belum bisa diperiksa.', error));
+    return () => { active = false; };
+  }, [business.id, sale]);
+  return (
+    <Box aria-live="polite">
+      {locked && <Box sx={{ mt: 1.5 }}>Periode transaksi ini sudah dikunci. Laporannya tidak berubah, dan pembatalan dicatat sebagai retur pada tanggal hari ini.</Box>}
+    </Box>
+  );
+}
 
 export default function SalesTable({ sales, canCancel = false }) {
   const { notify, refresh } = useApp();
@@ -99,6 +118,7 @@ export default function SalesTable({ sales, canCancel = false }) {
       {cancelling && (
         <ConfirmDialog title="Batalkan transaksi?" confirmLabel="Batalkan transaksi" cancelLabel="Kembali" reasonLabel="Alasan pembatalan" onConfirm={cancel} onClose={() => setCancelling(null)}>
           {cancelling.id} senilai {cash(cancelling.total)}. Stok barang dikembalikan dan transaksi tidak bisa diaktifkan lagi.
+          <LockedNote sale={cancelling} />
         </ConfirmDialog>
       )}
     </Panel>

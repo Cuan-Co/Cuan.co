@@ -65,6 +65,12 @@ describe('reports', () => {
     });
     expect(periodReport(data, '2026-12-10', '2026-12-10').sales).toHaveLength(0);
   });
+  it('FR-42: keeps a sale from a locked month on its date and returns it on the day it was cancelled', () => {
+    const sale = { date: '2026-11-20T04:00:00Z', status: 'Dibatalkan', returnedOn: '2026-12-11', method: 'Tunai', subtotal: 20000, discount: 1000, tax: 1900, total: 20900, items: [{ qty: 2, cost: 7000 }] };
+    const books = { settings: { opening: 0 }, expenses: [], sales: [sale] };
+    expect(periodReport(books, '2026-11-01', '2026-11-30')).toMatchObject({ net: 19000, cost: 14000, profit: 5000, returned: [] });
+    expect(periodReport(books, '2026-12-01', '2026-12-31')).toMatchObject({ gross: 0, returns: 19000, net: -19000, cost: -14000, profit: -5000, cashOut: 20900, sales: [] });
+  });
   it('gives the same profit for a day as the period report', () => {
     expect(daySummary(data, '2026-12-11').profit).toBe(periodReport(data, '2026-12-11', '2026-12-11').profit);
   });

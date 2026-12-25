@@ -1,7 +1,12 @@
 // In-memory stand-in for Supabase, used only by `npm run dev:mock`. Reloading the page resets it.
 // Sign in with admin@example.test, kasir@example.test, or baru@example.test and any password.
 // New signups use business code 4F7A2C9E.
+// The opening balance of the sample business is empty; ?books starts with one from the beginning of last month.
 // Add ?fail=<method> to the address to make one backend method fail.
+import { averageCost, openingCapital, openingDay, outstanding, stockValue } from '../src/lib/books.js';
+import { formatDate, keyDate, monthStart, today } from '../src/lib/format.js';
+import { runReport } from './report.js';
+
 const pause = value => new Promise(resolve => setTimeout(() => resolve(value), 150));
 const ago = (days, hour = 11) => { const date = new Date(Date.now() - days * 86400000); date.setHours(hour, 30, 0, 0); return date.toISOString(); };
 const id = () => crypto.randomUUID();
@@ -22,7 +27,7 @@ const items = [
   item(7, 'Setrika', 'Jasa', 'Layanan', 'jam', 25000, 0),
   item(8, 'Teh celup isi 25', 'Barang', 'Minuman', 'kotak', 7500, 5900, 18, 5)
 ];
-const settings = { name: 'Toko Contoh', tax: 0, maxDiscount: 20, opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true };
+const settings = { name: 'Toko Contoh', tax: 0, taxKind: 'none', maxDiscount: 20, opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true };
 let sales = [];
 let serial = 0;
 const sell = (lines, method, discount, received, date, userId) => {
@@ -30,7 +35,7 @@ const sell = (lines, method, discount, received, date, userId) => {
   const subtotal = rows.reduce((sum, row) => sum + row.line, 0);
   const tax = Math.round((subtotal - discount) * settings.tax / 100);
   const total = subtotal - discount + tax;
-  const sale = { id: `TRX-CONTOH-${String(++serial).padStart(3, '0')}`, dbId: id(), date, cashierName: userId === 'u-kasir' ? 'Kasir Contoh' : 'Admin Contoh', createdBy: userId, method, subtotal, discount, tax, total, received: received ?? total, change: received ? received - total : 0, status: 'Selesai', reason: '', items: rows };
+  const sale = { id: `TRX-CONTOH-${String(++serial).padStart(3, '0')}`, dbId: id(), date, cashierName: userId === 'u-kasir' ? 'Kasir Contoh' : 'Admin Contoh', createdBy: userId, method, subtotal, discount, tax, total, received: received ?? total, change: received ? received - total : 0, status: 'Selesai', reason: '', returnedOn: '', cancelledAt: null, taxKind: settings.taxKind, items: rows };
   sales = [sale, ...sales];
   return sale;
 };
@@ -38,7 +43,7 @@ for (let day = 40; day >= 0; day -= 1) {
   sell([{ id: 'p1', qty: 1 + day % 3 }, { id: 'p5', qty: 2 }], 'Tunai', 0, 300000, ago(day, 8), 'u-admin');
   if (day % 2 === 0) sell([{ id: 'p7', qty: 1.5 }], 'QRIS', 0, null, ago(day, 9), 'u-kasir');
 }
-sales[1] = { ...sales[1], status: 'Dibatalkan', reason: 'Salah input jumlah' };
+sales[1] = { ...sales[1], status: 'Dibatalkan', reason: 'Salah input jumlah', cancelledAt: ago(0, 8) };
 let expenses = [{ id: id(), date: ago(0, 7), category: 'Operasional', description: 'Kantong plastik', amount: 25000, method: 'Tunai' }, { id: id(), date: ago(3), category: 'Listrik', description: 'Token listrik', amount: 100000, method: 'Non-tunai' }];
 let pending = [{ user_id: 'u-baru', display_name: 'Pendaftar Contoh', email: 'baru@example.test', created_at: ago(1) }];
 let members = [{ user_id: 'u-admin', display_name: 'Admin Contoh', email: 'admin@example.test', role: 'admin', joined_at: ago(90) }, { user_id: 'u-kasir', display_name: 'Kasir Contoh', email: 'kasir@example.test', role: 'cashier', joined_at: ago(60) }];
@@ -50,6 +55,39 @@ const unassigned = new Set();
 const register = user => { pending = [...pending, { user_id: user.id, display_name: user.user_metadata.full_name, email: user.email, created_at: new Date().toISOString() }]; };
 
 const query = new URLSearchParams(window.location.search);
+const refuse = message => { throw new Error(message); };
+const recordNumber = prefix => `${prefix}-CONTOH-${String(++serial).padStart(3, '0')}`;
+// `movements` and `changes` are stock corrections and value changes, for the report only.
+const books = { opening: null, purchases: [], entries: [], assets: [], movements: [], changes: [], locks: [] };
+let codes = {};
+const lockedThrough = () => books.locks.filter(lock => !lock.unlocked_at).map(lock => lock.through).sort().at(-1) || '';
+const refuseLocked = date => { if (date <= lockedThrough()) throw Object.assign(new Error(`Periode ini sudah dikunci. Pilih tanggal setelah ${formatDate(lockedThrough(), { day: 'numeric', month: 'long', year: 'numeric' })}.`), { code: '22023' }); };
+const moveStock = (row, delta, reason) => { if (books.opening && delta) books.movements.push({ itemId: row.id, delta, cost: row.cost, reason, date: new Date().toISOString() }); };
+const changeValue = (row, amount) => { if (books.opening && amount) books.changes.push({ itemId: row.id, amount, date: new Date().toISOString() }); };
+const report = (name, args) => runReport({ items, sales, expenses, books, codes, settings, users: Object.values(USERS), userId: session.user.id }, name, args);
+const open = ({ cash, bank, receivable, payable, loan, tax, assets, itemCosts }, date = new Date().toISOString(), stocked = items) => {
+  if (books.opening) refuse('Saldo awal neraca sudah pernah diisi.');
+  itemCosts.forEach(({ id: itemId, cost }) => { items.find(entry => entry.id === itemId).cost = cost; });
+  const value = { cash, bank, receivable, payable, loan, tax, inventory: stockValue(stocked), assets: assets.reduce((total, asset) => total + asset.cost, 0) };
+  books.opening = { ...value, date, capital: openingCapital(value) };
+  books.assets = assets.map(asset => ({ id: id(), ...asset, date: openingDay(books.opening) }));
+};
+const purchase = ({ itemId, quantity, total, method }) => {
+  const row = items.find(entry => entry.id === itemId);
+  const before = row.stock * row.cost;
+  row.cost = averageCost(row, quantity, total);
+  row.stock += quantity;
+  changeValue(row, Math.round((row.stock * row.cost - before - total) * 100) / 100);
+  books.purchases = [{ id: id(), number: recordNumber('PB'), date: new Date().toISOString(), itemId, name: row.name, unit: row.unit, quantity, total, method, cancelledAt: null, reason: '' }, ...books.purchases];
+};
+const cancelRow = (row, reason) => Object.assign(row, { cancelledAt: new Date().toISOString(), reason });
+if (query.has('books')) {
+  const start = `${keyDate(Date.parse(monthStart()) - 86400000).slice(0, 8)}01T00:00:00+07:00`;
+  // What is on the shelf now plus what was sold since is what was there at the start.
+  const sold = sales.filter(sale => sale.status === 'Selesai' && Date.parse(sale.date) > Date.parse(start)).flatMap(sale => sale.items);
+  const stocked = items.map(row => ({ ...row, stock: row.stock + sold.filter(line => line.id === row.id).reduce((total, line) => total + line.qty, 0) }));
+  open({ cash: 1000000, bank: 2000000, receivable: 150000, payable: 300000, loan: 0, tax: 0, assets: [{ name: 'Rak kayu', kind: 'group_1', cost: 480000, months: 48 }], itemCosts: [] }, new Date(start).toISOString(), stocked);
+}
 let session = null;
 let listener = () => {};
 const enter = user => { session = user ? { user } : null; listener(session); return session; };
@@ -86,13 +124,29 @@ const methods = {
     }
   }),
   saveItem: (_businessId, next, previous, photo = {}) => {
+    const { source, reason, ...values } = next;
     const imageUrl = photo.file ? URL.createObjectURL(photo.file) : photo.remove ? '' : previous?.imageUrl || '';
-    const row = { ...next, id: previous?.id || id(), imageUrl, imagePath: imageUrl && 'contoh' };
-    if (previous) items[items.findIndex(entry => entry.id === previous.id)] = row; else items.push(row);
+    const row = { ...values, id: previous?.id || id(), imageUrl, imagePath: imageUrl && 'contoh' };
+    if (previous) {
+      changeValue(row, previous.stock * (row.cost - previous.cost));
+      moveStock(row, row.stock - previous.stock, reason || 'miscount');
+      items[items.findIndex(entry => entry.id === previous.id)] = row;
+    } else {
+      items.push(row);
+      if (source === 'owner_capital') moveStock(row, row.stock, source);
+    }
+    if (!previous && row.stock > 0 && source !== 'owner_capital') {
+      const quantity = row.stock;
+      row.stock = 0;
+      purchase({ itemId: row.id, quantity, total: Math.round(quantity * row.cost), method: source });
+    }
     return '';
   },
   setItemActive: (_businessId, itemId, active) => { items.find(entry => entry.id === itemId).active = active; },
-  deleteItem: (_businessId, itemId) => { items.splice(items.findIndex(entry => entry.id === itemId), 1); },
+  deleteItem: (_businessId, itemId) => {
+    if (books.opening && items.find(entry => entry.id === itemId).stock > 0) refuse('Stok masih ada. Sesuaikan stok menjadi 0 dulu, lalu hapus barang.');
+    items.splice(items.findIndex(entry => entry.id === itemId), 1);
+  },
   checkout: (_businessId, lines, discount, method, received) => {
     lines.forEach(line => { const row = items.find(entry => entry.id === line.id); if (row.track) row.stock -= line.qty; });
     const sale = sell(lines, method, discount, method === 'Tunai' ? received : null, new Date().toISOString(), session.user.id);
@@ -101,14 +155,41 @@ const methods = {
   cancelSale: (saleId, reason) => {
     const sale = sales.find(entry => entry.dbId === saleId);
     sale.items.forEach(line => { const row = items.find(entry => entry.id === line.id); if (row?.track) row.stock += line.qty; });
-    Object.assign(sale, { status: 'Dibatalkan', reason });
+    const locked = books.opening && sale.date > books.opening.date && keyDate(sale.date) <= lockedThrough();
+    Object.assign(sale, { status: 'Dibatalkan', reason, cancelledAt: new Date().toISOString(), returnedOn: locked ? today() : '' });
   },
-  addExpense: (_businessId, _userId, expense) => { expenses = [{ ...expense, id: id(), date: `${expense.date}T12:00:00+07:00` }, ...expenses]; },
+  addExpense: (_businessId, _userId, expense) => { refuseLocked(expense.date); expenses = [{ ...expense, id: id(), date: `${expense.date}T12:00:00+07:00` }, ...expenses]; },
   saveSettings: (_businessId, { qrisImageFile, removeQrisImage, receiptLogoFile, removeReceiptLogo, ...next }) => {
     Object.assign(settings, next);
     if (qrisImageFile || removeQrisImage) { settings.qrisImageUrl = qrisImageFile ? URL.createObjectURL(qrisImageFile) : ''; settings.qrisImagePath = settings.qrisImageUrl && 'contoh'; }
     if (receiptLogoFile || removeReceiptLogo) { settings.receiptLogoUrl = receiptLogoFile ? URL.createObjectURL(receiptLogoFile) : ''; settings.receiptLogoPath = settings.receiptLogoUrl && 'contoh'; }
   },
+  loadBooks: () => clone(books),
+  loadLedger: () => clone({ opening: books.opening, lockedThrough: lockedThrough() }),
+  getReport: (_businessId, from, to, rows = true) => report('get_financial_report', { p_from: from, p_to: to, p_rows: rows }),
+  getCash: (_businessId, from, to) => report('get_cash_summary', { p_from: from, p_to: to }),
+  lockPeriod: (_businessId, through) => report('lock_period', { p_through: through }),
+  unlockPeriod: (_businessId, reason) => report('unlock_period', { p_reason: reason }),
+  listAccounts: () => report('list_financial_accounts', {}),
+  saveAccountCodes: async (_businessId, next) => { await report('set_account_codes', { p_codes: JSON.stringify(next) }); codes = next; },
+  saveOpening: (_businessId, value) => { open(value); },
+  updateOpening: (_businessId, value) => { if (lockedThrough()) refuse('Saldo awal tidak bisa diperbaiki karena ada periode yang terkunci. Buka kuncinya dulu di Laporan.'); const next = { ...books.opening, ...value }; books.opening = { ...next, capital: openingCapital(next) }; },
+  recordPurchase: (_businessId, value) => { purchase(value); },
+  cancelPurchase: (purchaseId, reason) => {
+    const row = books.purchases.find(entry => entry.id === purchaseId);
+    const stocked = items.find(entry => entry.id === row.itemId);
+    if (books.opening && row.date <= books.opening.date) refuse('Pembelian ini sudah termasuk dalam saldo awal neraca, jadi tidak bisa dibatalkan.');
+    if (!stocked || stocked.stock < row.quantity) refuse('Stok tersisa kurang dari jumlah yang dibeli, jadi pembelian tidak bisa dibatalkan.');
+    stocked.stock -= row.quantity;
+    cancelRow(row, reason);
+  },
+  recordEntry: (_businessId, value) => {
+    refuseLocked(value.date);
+    const limit = { pay_payable: 'payable', loan_repay: 'loan', receive_receivable: 'receivable' }[value.kind];
+    if (limit && value.amount > outstanding(books)[limit]) refuse('Nominal melebihi sisa yang belum lunas.');
+    books.entries = [{ ...value, id: id(), number: recordNumber('DN'), createdAt: new Date().toISOString(), cancelledAt: null, reason: '' }, ...books.entries];
+  },
+  cancelEntry: (entryId, reason) => { const row = books.entries.find(entry => entry.id === entryId); cancelRow(row, reason); row.reversedOn = row.date <= lockedThrough() ? today() : null; },
   listPending: () => clone(pending),
   listMembers: () => clone(members),
   approveUser: (_businessId, userId) => { const person = pending.find(entry => entry.user_id === userId); pending = pending.filter(entry => entry !== person); members = [...members, { ...person, role: 'cashier', joined_at: new Date().toISOString() }]; },
