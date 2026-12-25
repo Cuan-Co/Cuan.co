@@ -84,7 +84,7 @@ Setiap push ke `main` langsung menerbitkan aplikasi, jadi push dilakukan hanya s
 
 1. Masuk sebagai admin. Pastikan pajak di **Pengaturan** 0% dan jenisnya "Tidak memungut".
 2. Masuk sebagai kasir. Pastikan penjualan berjalan dan menu Laporan tidak terlihat.
-3. Hitung kas, saldo bank, stok, piutang, utang, dan aset, lalu isi saldo awal. Pencatatan neraca mulai pada saat itu, jadi isi sebelum toko buka. Aktivasi tidak dapat diulang dari aplikasi, tetapi uang, piutang, dan utangnya masih dapat diperbaiki. Jika isinya hanya percobaan, [4-kosongkan-saldo-awal.sql](4-kosongkan-saldo-awal.sql) mengosongkannya, selama belum ada catatan Dana & Utang dan belum ada bulan yang dikunci. Untuk memulai dari 1 Desember 2026, [5-saldo-awal-mundur.sql](5-saldo-awal-mundur.sql) menghitung saldo awal dari catatan yang sudah ada.
+3. Hitung kas, saldo bank, stok, piutang, utang, dan aset, lalu isi saldo awal. Pencatatan neraca mulai pada saat itu, jadi isi sebelum toko buka. Aktivasi tidak dapat diulang dari aplikasi, tetapi uang, piutang, dan utangnya masih dapat diperbaiki. Jika isinya hanya percobaan, [4-kosongkan-saldo-awal.sql](4-kosongkan-saldo-awal.sql) mengosongkannya, selama belum ada catatan Dana & Utang dan belum ada bulan yang dikunci.
 4. Unduh laporan bulan ini dalam PDF dan Excel. Cocokkan kas dan persediaannya dengan hasil hitungan.
 5. Jangan mengunci periode sampai laporan bulan pertama selesai diperiksa.
 
