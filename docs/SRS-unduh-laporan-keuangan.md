@@ -371,7 +371,8 @@ Pindah dana antara kas dan bank tidak ditampilkan karena totalnya tidak berubah.
 | Tata letak | A4 tegak, setiap laporan dimulai di halaman baru | Satu lembar untuk masing-masing: Laba Rugi, Neraca, Arus Kas, Catatan, Neraca Saldo, Jurnal, Omzet per Bulan, Transaksi, Biaya, Dana & Utang |
 | Angka | 1.234.567, negatif dalam tanda kurung | Sel angka asli dengan format ribuan, negatif dalam tanda kurung |
 | Total | Nilai tercetak | Rumus, supaya pembaca dapat menelusurinya |
-| Daftar panjang | Tidak disertakan | Baris transaksi, biaya, dan catatan dana pada periode tersebut |
+| Lampiran | Neraca saldo, omzet per bulan, dan daftar biaya, setelah Catatan. Kepala tabel diulang di setiap halaman | Lihat lembar untuk akuntan di bawah |
+| Daftar panjang | Hanya daftar biaya. Jurnal, transaksi, serta dana dan utang ada di Excel | Baris transaksi, biaya, dan catatan dana pada periode tersebut |
 
 Isi lembar untuk akuntan:
 

@@ -9,7 +9,7 @@ const GREEN = '#153f2d';
 // The built-in PDF font covers Latin text only.
 const EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–\u2014˜™š›œžŸ';
 export const printable = text => [...String(text).normalize('NFC')].map(char => (char === '\n' || (char >= ' ' && char <= '~') || (char >= '\u00a0' && char <= '\u00ff') || EXTRA.includes(char) ? char : '?')).join('');
-const money = value => { const amount = Math.round(value); return amount < 0 ? `(${number(-amount)})` : number(amount); };
+const money = value => { const amount = Math.round(value) || 0; return amount < 0 ? `(${number(-amount)})` : number(amount); };
 
 /** `logo` is { data, width, height } with a PNG data URL, or nothing. */
 export function buildPdf(doc, logo) {
@@ -63,19 +63,35 @@ export function buildPdf(doc, logo) {
     y += total ? 3 : 1.5;
   };
 
-  const table = ({ head, rows }) => {
-    const numeric = rows[0].map(cell => typeof cell === 'number');
-    const width = (PAGE.right - PAGE.left) / head.length;
-    const draw = (cells, bold) => {
-      const parts = cells.map(cell => { font(9, { bold }); return lines(typeof cell === 'number' ? money(cell) : cell?.date ? formatDate(cell.date) : cell, width - 3); });
-      const height = Math.max(...parts.map(part => part.length)) * 4.2 + 1.5;
-      if (room(height)) font(9, { bold });
-      parts.forEach((part, column) => pdf.text(part, numeric[column] ? PAGE.left + width * (column + 1) : PAGE.left + width * column, y, { align: numeric[column] ? 'right' : 'left', lineHeightFactor: 1.3 }));
+  const table = ({ head, rows, totals = [], widths = head.map(() => 1) }) => {
+    const size = head.length > 6 ? 8 : 9;
+    const amount = cell => (typeof cell === 'number' ? cell : cell?.value);
+    const numeric = head.map((_text, column) => totals.includes(column) || amount(rows[0][column]) !== undefined);
+    const all = widths.reduce((total, width) => total + width, 0);
+    const width = widths.map(part => part / all * (PAGE.right - PAGE.left));
+    const left = width.map((_part, column) => width.slice(0, column).reduce((total, part) => total + part, PAGE.left));
+    const measure = (cells, bold) => {
+      font(size, { bold });
+      // An amount stays on one line, because half a number would be misread.
+      const parts = cells.map((cell, column) => (amount(cell) !== undefined ? [money(amount(cell))] : lines(cell?.date ? formatDate(cell.date) : cell, width[column] - 3)));
+      return { parts, bold, height: Math.max(...parts.map(part => part.length)) * 4.2 + 1.5 };
+    };
+    const draw = ({ parts, bold, height }) => {
+      font(size, { bold });
+      parts.forEach((part, column) => pdf.text(part, numeric[column] ? left[column] + width[column] : left[column], y, { align: numeric[column] ? 'right' : 'left', lineHeightFactor: 1.3 }));
       y += height;
     };
-    draw(head, true);
-    y -= 3; rule(0.25, [0.9, 0.9]); y += 4.5;
-    rows.forEach(cells => draw(cells, false));
+    const top = () => { draw(measure(head, true)); y -= 3; rule(0.25, [0.9, 0.9]); y += 4.5; };
+    const add = (cells, bold, gap = 0) => {
+      const next = measure(cells, bold);
+      if (room(next.height + gap)) top();
+      if (gap) { y -= 3; rule(0.25, [0.9, 0.9]); y += 4.5; }
+      draw(next);
+    };
+    room(measure(head, true).height + 8);
+    top();
+    rows.forEach(cells => add(cells, false));
+    if (totals.length) add(head.map((_text, column) => (totals.includes(column) ? rows.reduce((total, row) => total + (amount(row[column]) || 0), 0) : column === 0 ? 'Total' : '')), true, 1.5);
   };
 
   doc.statements.forEach((item, index) => { startPage(item.title, item.period, index === 0); item.rows.forEach(row); });
@@ -90,6 +106,12 @@ export function buildPdf(doc, logo) {
     if (note.table) table(note.table);
     y += 5;
   });
+  for (const item of doc.tables.filter(entry => entry.inPdf)) {
+    startPage(item.title || item.name, item.period || doc.statements[0].period);
+    if (item.note) { font(9, { color: MUTED }); paragraph(item.note, 4.5); y += 4; }
+    if (item.rows.length) table(item);
+    else { font(10); paragraph('Tidak ada catatan pada periode ini.'); }
+  }
 
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page += 1) {

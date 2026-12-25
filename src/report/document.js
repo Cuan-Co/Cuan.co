@@ -182,7 +182,7 @@ function buildTables(report) {
   const otherTax = report.months.some(month => month.other_tax);
   return [
     {
-      name: 'Neraca Saldo', widths: [12, 30, 18, 18, 18, 18],
+      name: 'Neraca Saldo', inPdf: true, widths: [12, 30, 18, 18, 18, 18],
       note: 'Saldo debit ditulis biasa, saldo kredit dalam tanda kurung.',
       head: ['Kode akun', 'Nama akun', 'Saldo awal', 'Debit', 'Kredit', 'Saldo akhir'],
       rows: report.accounts.filter(row => row.key !== 'current_earnings').map(row => [row.code, row.name, row.opening, row.debit, row.credit, { value: row.closing, formula: at => `C${at}+D${at}-E${at}` }]),
@@ -195,7 +195,7 @@ function buildTables(report) {
       totals: [5, 6]
     },
     {
-      name: 'Omzet per Bulan', widths: [18, 18, 16, 16, 18, 16, 20, 20],
+      name: 'Omzet per Bulan', inPdf: true, period: `Januari sampai ${longDate(report.to)}`, widths: [18, 18, 16, 16, 18, 16, 20, ...(otherTax ? [20] : [])],
       note: 'Omzet bruto adalah penjualan sebelum diskon dan tanpa pajak yang dipungut.',
       head: ['Bulan', 'Omzet bruto', 'Diskon', 'Retur', 'Penjualan bersih', 'PPN', 'Pajak daerah (PBJT)', ...(otherTax ? ['Pajak, jenis kosong'] : [])],
       rows: report.months.map(month => [
@@ -211,7 +211,7 @@ function buildTables(report) {
       totals: [5, 6, 7, 8, 9]
     },
     {
-      name: 'Biaya', widths: [12, 16, 20, 44, 14, 16],
+      name: 'Biaya', inPdf: true, title: 'Daftar Biaya', widths: [16, 21, 20, 40, 14, 16],
       head: ['Tanggal', 'Nomor', 'Kategori', 'Keterangan', 'Bayar', 'Nominal'],
       rows: report.expenses.map(row => [day(row.date), row.number, row.category, row.description, METHODS[row.method], row.amount]),
       totals: [5]
