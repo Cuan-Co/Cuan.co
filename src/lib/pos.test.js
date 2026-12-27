@@ -9,7 +9,14 @@ describe('cartTotals', () => {
   const cart = [{ id: 'a', qty: 2 }, { id: 'b', qty: 0.5 }];
   it('takes the discount as a percentage, before tax', () => {
     expect(cartTotals(cart, items, '20', { tax: 10 }))
-      .toEqual({ subtotal: 32500, discountPercent: 20, discount: 6500, tax: 2600, total: 28600 });
+      .toEqual({ subtotal: 32500, discountPercent: 20, discount: 6500, fee: 0, tax: 2600, total: 28600 });
+  });
+  it('keeps the discount off the delivery fee, as checkout_delivery_sale does', () => {
+    const sack = [{ id: 'a', qty: 2 }];
+    const goods = [{ ...rice, price: 78000 }];
+    expect(cartTotals(sack, goods, '10', { tax: 0 }, 10000)).toMatchObject({ subtotal: 156000, discount: 15600, fee: 10000, total: 150400 });
+    expect(cartTotals(sack, goods, '10', { tax: 10 }, 10000)).toMatchObject({ tax: 15040, total: 165440 });
+    expect(cartTotals([], [], '', { tax: 0 }, 15000).total).toBe(15000);
   });
   it('keeps every amount in whole rupiah', () => {
     const tea = { ...rice, price: 12000 };
@@ -70,6 +77,10 @@ describe('reports', () => {
     const books = { settings: { opening: 0 }, expenses: [], sales: [sale] };
     expect(periodReport(books, '2026-11-01', '2026-11-30')).toMatchObject({ net: 19000, cost: 14000, profit: 5000, returned: [] });
     expect(periodReport(books, '2026-12-01', '2026-12-31')).toMatchObject({ gross: 0, returns: 19000, net: -19000, cost: -14000, profit: -5000, cashOut: 20900, sales: [] });
+  });
+  it('does not count a delivery fee as a unit sold', () => {
+    const books = { settings: { opening: 0 }, expenses: [], sales: [sale('2026-12-11T05:00:00Z', { items: [{ qty: 2, cost: 7000 }, { qty: 1, cost: 0, deliveryFee: true }] })] };
+    expect(periodReport(books, '2026-12-11', '2026-12-11').units).toBe(2);
   });
   it('gives the same profit for a day as the period report', () => {
     expect(daySummary(data, '2026-12-11').profit).toBe(periodReport(data, '2026-12-11', '2026-12-11').profit);

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { fromRecord } from '../lib/delivery.js';
 
 const SUPABASE_URL = 'https://mqrgpryihdfdiogusatb.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_3r-pwFWiRl3OTkt_8W2SkQ_3zhQZB7g';
@@ -82,13 +83,13 @@ async function createBusiness(name) {
 async function loadBusiness(businessId) {
   const results = await Promise.all([
     client.from('businesses').select('id, name').eq('id', businessId).single(),
-    client.from('business_settings').select('tax_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind').eq('business_id', businessId).single(),
+    client.from('business_settings').select('tax_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind, shop_latitude, shop_longitude').eq('business_id', businessId).single(),
     client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
     loadSales(businessId),
     loadExpenses(businessId)
   ]);
   // The register must open even if the newest migration has not run yet.
-  if (results[1].error && /tax_kind/.test(results[1].error.message || '')) {
+  if (results[1].error && /tax_kind|shop_latitude|shop_longitude/.test(results[1].error.message || '')) {
     results[1] = await client.from('business_settings').select('*').eq('business_id', businessId).single();
   }
   if (results[1].error && /receipt_(logo_path|tagline|address|phone|footer|show_cashier|show_date)/i.test(results[1].error.message || '')) {
@@ -132,7 +133,9 @@ async function loadBusiness(businessId) {
         receiptPhone: settings.receipt_phone || '',
         receiptFooter: settings.receipt_footer || 'Terima kasih telah berbelanja!',
         receiptShowCashier: settings.receipt_show_cashier !== false,
-        receiptShowDate: settings.receipt_show_date !== false
+        receiptShowDate: settings.receipt_show_date !== false,
+        deliveries: settings.shop_latitude !== undefined,
+        shopPlace: settings.shop_latitude == null ? null : { lat: number(settings.shop_latitude), lng: number(settings.shop_longitude) }
       },
       items: items.map(row => ({
         id: row.id, code: row.code, name: row.name,
@@ -155,7 +158,7 @@ async function loadBusiness(businessId) {
           type: line.item_type === 'product' ? 'Barang' : 'Jasa',
           unit: line.unit, qty: number(line.quantity), price: number(line.unit_price),
           cost: number(line.unit_cost), line: number(line.line_total),
-          track: !!line.tracks_stock
+          track: !!line.tracks_stock, deliveryFee: !!line.is_delivery_fee
         }))
       })),
       expenses: expenses.map(row => ({
@@ -228,13 +231,44 @@ async function deleteItem(businessId, itemId) {
     .eq('business_id', businessId).eq('id', itemId));
 }
 
-async function checkout(businessId, lines, discount, method, received) {
-  return result(await client.rpc('checkout_sale', {
+/** `delivery` is { fee, record } for an order that is delivered. */
+async function checkout(businessId, lines, discount, method, received, delivery) {
+  const sale = {
     p_business_id: businessId,
     p_lines: lines.map(line => ({ item_id: line.id, quantity: line.qty })),
     p_discount: discount,
     p_payment_method: method === 'Tunai' ? 'cash' : method === 'QRIS' ? 'qris' : 'non_cash',
     p_amount_received: method === 'Tunai' ? received : 0
+  };
+  return result(await (delivery
+    ? client.rpc('checkout_delivery_sale', { ...sale, p_delivery_fee: delivery.fee, p_delivery: delivery.record })
+    : client.rpc('checkout_sale', sale)));
+}
+
+/** Active deliveries, or finished ones when a `range` of days is given. */
+async function listDeliveries(businessId, range) {
+  const rows = result(await client.rpc('list_deliveries', { p_business_id: businessId, p_from: range?.from ?? null, p_to: range?.to ?? null }));
+  return (rows || []).map(fromRecord);
+}
+
+async function listDeliveryPeople(businessId) {
+  const rows = result(await client.rpc('list_delivery_people', { p_business_id: businessId })) || [];
+  return rows.map(row => ({ id: row.user_id, name: row.name, role: row.role }));
+}
+
+// Each change sends the version it was based on, so the database can refuse an outdated one.
+async function updateDelivery({ id, version }, record) {
+  return result(await client.rpc('update_delivery_order', { p_delivery_id: id, p_version: version, p_delivery: record }));
+}
+
+async function assignDelivery({ id, version }, userId) {
+  return result(await client.rpc('assign_delivery', { p_delivery_id: id, p_version: version, p_courier_id: userId }));
+}
+
+async function setDeliveryStatus({ id, version }, status, { reason, receivedBy, point } = {}) {
+  return result(await client.rpc('set_delivery_status', {
+    p_delivery_id: id, p_version: version, p_status: status, p_reason: reason ?? null, p_received_by: receivedBy ?? null,
+    p_latitude: point?.lat ?? null, p_longitude: point?.lng ?? null
   }));
 }
 
@@ -312,7 +346,8 @@ async function saveSettings(businessId, settings) {
       receipt_phone: settings.receiptPhone,
       receipt_footer: settings.receiptFooter,
       receipt_show_cashier: settings.receiptShowCashier,
-      receipt_show_date: settings.receiptShowDate
+      receipt_show_date: settings.receiptShowDate,
+      ...(settings.deliveries && { shop_latitude: settings.shopPlace?.lat ?? null, shop_longitude: settings.shopPlace?.lng ?? null })
     }).eq('business_id', businessId));
   } catch (error) {
     await cleanupUploads();
@@ -439,6 +474,7 @@ async function saveAccountCodes(businessId, codes) {
 export const data = {
   listBusinesses, createBusiness, loadBusiness, saveItem,
   setItemActive, deleteItem, checkout, cancelSale, addExpense, saveSettings,
+  listDeliveries, listDeliveryPeople, updateDelivery, assignDelivery, setDeliveryStatus,
   loadBooks, saveOpening, updateOpening, recordPurchase, cancelPurchase, recordEntry, cancelEntry,
   loadLedger, getReport, getCash, lockPeriod, unlockPeriod, listAccounts, saveAccountCodes
 };

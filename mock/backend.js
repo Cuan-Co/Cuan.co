@@ -2,8 +2,10 @@
 // Sign in with admin@example.test, kasir@example.test, or baru@example.test and any password.
 // New signups use business code 4F7A2C9E.
 // The opening balance of the sample business is empty; ?books starts with one from the beginning of last month.
+// ?old hides deliveries, like a database without their migration.
 // Add ?fail=<method> to the address to make one backend method fail.
 import { averageCost, openingCapital, openingDay, outstanding, stockValue } from '../src/lib/books.js';
+import { fromRecord, isFinished } from '../src/lib/delivery.js';
 import { formatDate, keyDate, monthStart, today } from '../src/lib/format.js';
 import { runReport } from './report.js';
 
@@ -27,11 +29,12 @@ const items = [
   item(7, 'Setrika', 'Jasa', 'Layanan', 'jam', 25000, 0),
   item(8, 'Teh celup isi 25', 'Barang', 'Minuman', 'kotak', 7500, 5900, 18, 5)
 ];
-const settings = { name: 'Toko Contoh', tax: 0, taxKind: 'none', opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true };
+const settings = { name: 'Toko Contoh', tax: 0, taxKind: 'none', opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true, deliveries: !new URLSearchParams(window.location.search).has('old'), shopPlace: null };
 let sales = [];
 let serial = 0;
-const sell = (lines, method, discount, received, date, userId) => {
+const sell = (lines, method, discount, received, date, userId, fee = 0) => {
   const rows = lines.map(({ id: itemId, qty }) => { const { name, type, unit, price, cost, track } = items.find(entry => entry.id === itemId); return { id: itemId, name, type, unit, qty, price, cost, line: price * qty, track }; });
+  if (fee) rows.push({ id: id(), name: 'Ongkos kirim', type: 'Jasa', unit: 'kali', qty: 1, price: fee, cost: 0, line: fee, track: false, deliveryFee: true });
   const subtotal = rows.reduce((sum, row) => sum + row.line, 0);
   const tax = Math.round((subtotal - discount) * settings.tax / 100);
   const total = subtotal - discount + tax;
@@ -44,6 +47,18 @@ for (let day = 40; day >= 0; day -= 1) {
   if (day % 2 === 0) sell([{ id: 'p7', qty: 1.5 }], 'QRIS', 0, null, ago(day, 9), 'u-kasir');
 }
 sales[1] = { ...sales[1], status: 'Dibatalkan', reason: 'Salah input jumlah', cancelledAt: ago(0, 8) };
+let deliveries = [];
+const deliver = (sale, record, values = {}) => {
+  const delivery = { ...fromRecord({ ...record, id: id(), delivery_number: `DO-CONTOH-${String(deliveries.length + 1).padStart(3, '0')}`, version: 1, status: 'waiting', status_at: sale.date, sale_number: sale.id, created_at: sale.date, created_by: sale.createdBy, creator_name: sale.cashierName, items: sale.items.filter(line => !line.deliveryFee).map(line => ({ name: line.name, quantity: line.qty, unit: line.unit })) }), saleId: sale.dbId, ...values };
+  deliveries = [...deliveries, delivery];
+  return delivery;
+};
+const customer = (n, address, values) => ({ recipient_name: `Pelanggan Contoh ${n}`, recipient_phone: `08000000000${n}`, address, ...values });
+const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+deliver(sell([{ id: 'p1', qty: 2 }, { id: 'p2', qty: 1 }], 'Tunai', 0, 200000, minutesAgo(95), 'u-kasir', 10000), customer(1, 'Jl. Contoh Raya No. 12, RT 03/05', { latitude: -6.2, longitude: 106.816666, landmark: 'Pagar hijau, sebelah warung' }));
+deliver(sell([{ id: 'p6', qty: 3 }], 'QRIS', 0, null, minutesAgo(70), 'u-admin'), customer(2, 'Jl. Contoh Gang 4 No. 8', { note: 'Telepon dulu sebelum sampai' }), { status: 'on_the_way', statusAt: minutesAgo(20), courierId: 'u-kasir', courierName: 'Kasir Contoh' });
+deliver(sell([], 'Tunai', 0, 20000, minutesAgo(180), 'u-admin', 15000), customer(3, 'Jl. Contoh Timur No. 3', { contents: '1 dus dokumen', map_url: 'https://maps.app.goo.gl/contoh', pickup_address: 'Jl. Contoh Barat No. 20', pickup_latitude: -6.21, pickup_longitude: 106.8 }), { status: 'failed', statusAt: minutesAgo(40), courierId: 'u-admin', courierName: 'Admin Contoh', reason: 'Penerima tidak ada' });
+deliver(sell([{ id: 'p5', qty: 6 }], 'Tunai', 0, 100000, minutesAgo(300), 'u-kasir', 8000), customer(4, 'Jl. Contoh Selatan No. 1'), { status: 'delivered', statusAt: minutesAgo(240), courierId: 'u-kasir', courierName: 'Kasir Contoh', receivedBy: 'Satpam' });
 let expenses = [{ id: id(), date: ago(0, 7), category: 'Operasional', description: 'Kantong plastik', amount: 25000, method: 'Tunai' }, { id: id(), date: ago(3), category: 'Listrik', description: 'Token listrik', amount: 100000, method: 'Non-tunai' }];
 let pending = [{ user_id: 'u-baru', display_name: 'Pendaftar Contoh', email: 'baru@example.test', created_at: ago(1) }];
 let members = [{ user_id: 'u-admin', display_name: 'Admin Contoh', email: 'admin@example.test', role: 'admin', joined_at: ago(90) }, { user_id: 'u-kasir', display_name: 'Kasir Contoh', email: 'kasir@example.test', role: 'cashier', joined_at: ago(60) }];
@@ -56,6 +71,12 @@ const register = user => { pending = [...pending, { user_id: user.id, display_na
 
 const query = new URLSearchParams(window.location.search);
 const refuse = message => { throw new Error(message); };
+// The database checks more than this; see supabase/tests/deliveries.test.js.
+const changeDelivery = ({ id: deliveryId, version }, change) => {
+  const row = deliveries.find(entry => entry.id === deliveryId);
+  if (row.version !== version) refuse('Status sudah berubah. Muat ulang untuk melihat yang terbaru.');
+  Object.assign(row, change, { version: version + 1 });
+};
 const recordNumber = prefix => `${prefix}-CONTOH-${String(++serial).padStart(3, '0')}`;
 // `movements` and `changes` are stock corrections and value changes, for the report only.
 const books = { opening: null, purchases: [], entries: [], assets: [], movements: [], changes: [], locks: [] };
@@ -147,17 +168,35 @@ const methods = {
     if (books.opening && items.find(entry => entry.id === itemId).stock > 0) refuse('Stok masih ada. Sesuaikan stok menjadi 0 dulu, lalu hapus barang.');
     items.splice(items.findIndex(entry => entry.id === itemId), 1);
   },
-  checkout: (_businessId, lines, discount, method, received) => {
+  checkout: (_businessId, lines, discount, method, received, delivery) => {
     lines.forEach(line => { const row = items.find(entry => entry.id === line.id); if (row.track) row.stock -= line.qty; });
-    const sale = sell(lines, method, discount, method === 'Tunai' ? received : null, new Date().toISOString(), session.user.id);
-    return { sale_id: sale.dbId, sale_number: sale.id, subtotal: sale.subtotal, discount, tax: sale.tax, total: sale.total, amount_received: sale.received, change_due: sale.change };
+    const sale = sell(lines, method, discount, method === 'Tunai' ? received : null, new Date().toISOString(), session.user.id, delivery?.fee);
+    const created = delivery && deliver(sale, delivery.record);
+    return { delivery_number: created?.number, sale_id: sale.dbId, sale_number: sale.id, subtotal: sale.subtotal, discount, tax: sale.tax, total: sale.total, amount_received: sale.received, change_due: sale.change };
   },
   cancelSale: (saleId, reason) => {
     const sale = sales.find(entry => entry.dbId === saleId);
+    const delivery = deliveries.find(entry => entry.saleId === saleId && !isFinished(entry));
+    if (delivery?.status === 'on_the_way') refuse('Pesanan sedang diantar. Tandai gagal dulu, lalu batalkan.');
+    if (delivery) changeDelivery(delivery, { status: 'cancelled', statusAt: new Date().toISOString(), reason: `Transaksi dibatalkan: ${reason}` });
     sale.items.forEach(line => { const row = items.find(entry => entry.id === line.id); if (row?.track) row.stock += line.qty; });
     const locked = books.opening && sale.date > books.opening.date && keyDate(sale.date) <= lockedThrough();
     Object.assign(sale, { status: 'Dibatalkan', reason, cancelledAt: new Date().toISOString(), returnedOn: locked ? today() : '' });
   },
+  listDeliveries: (_businessId, range) => {
+    const own = deliveries.filter(entry => session.user.id === 'u-admin' || [entry.createdBy, entry.courierId].includes(session.user.id));
+    if (query.has('empty')) return [];
+    return clone(range
+      ? own.filter(entry => isFinished(entry) && keyDate(entry.statusAt) >= range.from && keyDate(entry.statusAt) <= range.to).sort((a, b) => b.statusAt.localeCompare(a.statusAt))
+      : own.filter(entry => !isFinished(entry)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+  },
+  listDeliveryPeople: () => members.map(member => ({ id: member.user_id, name: member.display_name, role: member.role })),
+  updateDelivery: (delivery, record) => {
+    const { recipient, phone, address, landmark, note, contents, place, pickup } = fromRecord(record);
+    changeDelivery(delivery, { recipient, phone, address, landmark, note, contents, place, pickup });
+  },
+  assignDelivery: (delivery, userId) => { changeDelivery(delivery, { courierId: userId, courierName: members.find(member => member.user_id === userId).display_name }); },
+  setDeliveryStatus: (delivery, status, { reason = '', receivedBy = '' } = {}) => { changeDelivery(delivery, { status, reason, receivedBy, statusAt: new Date().toISOString() }); },
   addExpense: (_businessId, _userId, expense) => { refuseLocked(expense.date); expenses = [{ ...expense, id: id(), date: `${expense.date}T12:00:00+07:00` }, ...expenses]; },
   saveSettings: (_businessId, { qrisImageFile, removeQrisImage, receiptLogoFile, removeReceiptLogo, ...next }) => {
     Object.assign(settings, next);

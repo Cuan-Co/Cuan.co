@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { mapUrl, placeProblem, readPlace, routeUrl, whatsappUrl } from './places.js';
+import { elapsed, EMPTY_DELIVERY, formProblems, fromRecord, toForm, toRecord } from './delivery.js';
+
+const jakarta = { lat: -6.2, lng: 106.816666 };
+
+describe('readPlace', () => {
+  it.each([
+    '-6.2, 106.816666', '(-6.2,106.816666)', ' -6.200000 , 106.8166660 ',
+    'https://maps.google.com/?q=-6.2,106.816666', 'https://maps.google.com/maps?q=-6.2%2C106.816666&z=17&hl=id', 'https://www.google.com/maps?q=loc:-6.2,106.816666',
+    'https://www.google.com/maps/search/?api=1&query=-6.2%2C106.816666', 'https://www.google.com/maps/dir/?api=1&destination=-6.2,106.816666',
+    'https://www.google.com/maps/search/-6.2,+106.816666?entry=tts', 'https://www.google.com/maps/place/-6.2,106.816666/@-6.3,106.9,17z',
+    'https://www.google.com/maps/place/Toko+A/@-6.3,106.9,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d-6.2!4d106.816666!16s%2Fg%2F1',
+    'Toko A\nhttps://maps.google.com/?q=-6.2,106.816666'
+  ])('finds the point in %s', text => expect(readPlace(text)).toEqual(jakarta));
+  it('marks the centre of the map as approximate', () => {
+    expect(readPlace('https://www.google.com/maps/@-6.2,106.816666,15z')).toEqual({ ...jakarta, approximate: true });
+  });
+  it('keeps a link that has no coordinates', () => {
+    expect(readPlace('Warung B https://maps.app.goo.gl/AbC1?g_st=aw')).toEqual({ url: 'https://maps.app.goo.gl/AbC1?g_st=aw' });
+    expect(readPlace('https://www.google.com/maps/place/100%+Kopi')).toEqual({ url: 'https://www.google.com/maps/place/100%+Kopi' });
+  });
+  it.each([
+    'javascript:alert(1)', 'http://maps.google.com/?q=-6.2,106.8', 'https://evil.test/?q=-6.2,106.8', 'https://maps.google.com@evil.test/',
+    'https://maps.google.com.evil.test/', 'https://www.google.com/url?q=https://evil.test', 'https://www.google.com/mapsx', 'https://goo.gl/abc', 'https://maps.google.com:8443/', 'dekat pasar', '106.816666, -6.2'
+  ])('refuses %s', text => expect(readPlace(text)).toEqual({ problem: expect.any(String) }));
+  it('asks for coordinates where a link is not enough', () => {
+    expect(placeProblem('https://maps.app.goo.gl/x')).toBe('');
+    expect(placeProblem('https://maps.app.goo.gl/x', true)).toContain('koordinat');
+    expect(placeProblem('-6.2, 106.8', true)).toBe('');
+  });
+  it('treats an empty field as no place', () => expect(readPlace('  ')).toBeNull());
+});
+
+describe('links', () => {
+  it('follows the documented form of Google Maps links', () => {
+    expect(routeUrl(jakarta, 'x')).toBe('https://www.google.com/maps/dir/?api=1&destination=-6.2%2C106.816666&travelmode=two-wheeler&dir_action=navigate');
+    expect(mapUrl(jakarta)).toBe('https://www.google.com/maps/search/?api=1&query=-6.2%2C106.816666');
+    expect(routeUrl({ url: 'https://maps.app.goo.gl/x' }, 'x')).toBe('https://maps.app.goo.gl/x');
+  });
+  it('AT-07: carries an address whole and within the length limit', () => {
+    const url = new URL(routeUrl(null, 'Jl. A & B #5\nRT 01/02'));
+    expect(url.searchParams.get('destination')).toBe('Jl. A & B #5 RT 01/02');
+    expect(url.hash).toBe('');
+    const long = routeUrl(null, '🏠'.repeat(300));
+    expect(long.length).toBeLessThanOrEqual(2048);
+    expect(new URL(long).searchParams.get('destination')).toMatch(/^(🏠)+$/u);
+  });
+  it.each([['0812-3456-7890', '6281234567890'], ['+62 812 3456 7890', '6281234567890'], ['6281234567890', '6281234567890'], ['81234567890', '6281234567890'], ['+6591234567', '6591234567'], ['+81312345678', '81312345678']])('opens WhatsApp for %s', (phone, digits) => {
+    expect(whatsappUrl(phone)).toBe(`https://wa.me/${digits}`);
+  });
+});
+
+it.each([[0, 'baru saja'], [59, '59 menit'], [60, '1 jam'], [125, '2 jam 5 menit'], [1440, '1 hari'], [-5, 'baru saja']])('writes %i minutes as %s', (minutes, text) => {
+  const now = Date.parse('2026-12-27T05:00:00Z');
+  expect(elapsed(new Date(now - minutes * 60000).toISOString(), now)).toBe(text);
+});
+
+describe('delivery form', () => {
+  const form = { ...EMPTY_DELIVERY, recipient: ' Budi ', phone: '0812-3456-7890', address: 'Jl. Contoh 5', fee: '10000' };
+  it('names what is missing', () => {
+    expect(Object.keys(formProblems(EMPTY_DELIVERY, { withGoods: true, withFee: true }))).toEqual(['recipient', 'phone', 'address', 'fee']);
+    expect(formProblems(form, { withGoods: true, withFee: true })).toEqual({});
+    expect(Object.keys(formProblems({ ...form, fee: '0', otherPickup: true, pickupPlace: 'x', place: 'x' }, { withGoods: false, withFee: true }))).toEqual(['place', 'contents', 'pickupAddress', 'pickupPlace', 'fee']);
+    expect(formProblems({ ...form, fee: '0' }, { withGoods: true, withFee: true })).toEqual({});
+  });
+  it('survives a round trip through the database shape', () => {
+    const full = { ...form, recipient: 'Budi', phone: '081234567890', place: '-6.2, 106.816666', landmark: 'Pagar hijau', note: 'Telepon dulu', contents: 'Dokumen', otherPickup: true, pickupAddress: 'Gudang', pickupPlace: 'https://maps.app.goo.gl/x', fee: '' };
+    expect(toForm(fromRecord(toRecord(full)))).toEqual(full);
+  });
+  it('drops the pickup when it is the shop', () => {
+    expect(toRecord({ ...form, pickupAddress: 'Gudang', pickupPlace: '-6, 106' })).toMatchObject({ pickup_address: null, pickup_latitude: null });
+  });
+});

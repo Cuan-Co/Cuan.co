@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
+import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import PointOfSaleOutlined from '@mui/icons-material/PointOfSaleOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
@@ -18,6 +19,7 @@ import { allowedRoutes, hrefFor, ROUTES, useRoute } from '../lib/routes.js';
 import { brand } from '../theme.js';
 import Home from '../pages/Home.jsx';
 import Pos from '../pages/Pos.jsx';
+import Deliveries from '../pages/Deliveries.jsx';
 import Items from '../pages/Items.jsx';
 import Sales from '../pages/Sales.jsx';
 import Expenses from '../pages/Expenses.jsx';
@@ -25,10 +27,10 @@ import Reports from '../pages/Reports.jsx';
 import Settings from '../pages/Settings.jsx';
 import Users from '../pages/Users.jsx';
 
-const PAGES = { ringkasan: Home, kasir: Pos, transaksi: Sales, katalog: Items, biaya: Expenses, laporan: Reports, pengaturan: Settings, pengguna: Users };
+const PAGES = { ringkasan: Home, kasir: Pos, transaksi: Sales, pengiriman: Deliveries, katalog: Items, biaya: Expenses, laporan: Reports, pengaturan: Settings, pengguna: Users };
 
-// The four destinations a phone user opens most; the rest live under Menu.
-const PHONE_TABS = { kasir: PointOfSaleOutlined, transaksi: ReceiptLongOutlined, katalog: Inventory2Outlined, laporan: AssessmentOutlined };
+// The destinations a phone user opens most; the rest live under Menu.
+const PHONE_TABS = { kasir: PointOfSaleOutlined, transaksi: ReceiptLongOutlined, pengiriman: LocalShippingOutlined, katalog: Inventory2Outlined, laporan: AssessmentOutlined };
 export const PHONE_NAV_HEIGHT = 60;
 
 function AccountMenu({ routes, page }) {
@@ -98,9 +100,12 @@ function TopBar({ routes, page }) {
 }
 
 function PhoneNav({ routes, page }) {
+  const { isAdmin } = useApp();
   const [open, setOpen] = useState(false);
-  const main = routes.filter(route => PHONE_TABS[route.id]);
-  const more = routes.filter(route => !PHONE_TABS[route.id]);
+  // An admin already has four tabs without deliveries.
+  const isTab = route => PHONE_TABS[route.id] && !(isAdmin && route.id === 'pengiriman');
+  const main = routes.filter(isTab);
+  const more = routes.filter(route => !isTab(route));
   if (main.length + more.length < 2) return null;
   const look = active => ({
     flex: 1, flexDirection: 'column', gap: 0.25, fontSize: '0.75rem', fontWeight: active ? 700 : 500,
@@ -146,9 +151,9 @@ function PhoneNav({ routes, page }) {
 }
 
 export default function Shell() {
-  const { role } = useApp();
-  const routes = allowedRoutes(role);
-  const page = useRoute(role);
+  const { role, data: { settings } } = useApp();
+  const routes = allowedRoutes(role, settings);
+  const page = useRoute(role, settings);
   const main = useRef(null);
   const first = useRef(true);
   const Page = PAGES[page];

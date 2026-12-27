@@ -16,8 +16,10 @@ import { BooksGate, useBooks } from '../components/Books.jsx';
 import { MoneyField, PageHeader } from '../components/common.jsx';
 import ImageField from '../components/ImageField.jsx';
 import OpeningBalance from '../components/OpeningBalance.jsx';
+import PlaceField from '../components/PlaceField.jsx';
 import { TAX_KINDS } from '../lib/books.js';
 import { today } from '../lib/format.js';
+import { placeProblem, placeText, readPlace } from '../lib/places.js';
 
 const TEXT_FIELDS = ['name', 'receiptTagline', 'receiptAddress', 'receiptPhone', 'receiptFooter'];
 const noImage = { file: null, remove: false };
@@ -48,6 +50,7 @@ export default function Settings() {
   const books = useBooks();
   const opening = books.books?.opening;
   const [form, setForm] = useState(saved);
+  const [shop, setShop] = useState(placeText(saved.shopPlace));
   const [logo, setLogo] = useState(noImage);
   const [qris, setQris] = useState(noImage);
   const [busy, setBusy] = useState(false);
@@ -74,17 +77,18 @@ export default function Settings() {
     if (!form.name.trim()) { setProblem('Nama usaha wajib diisi.'); return; }
     if (collectsTax && badPercent(form.tax)) { setProblem('Pajak harus antara 0 dan 100.'); return; }
     if (taxProblem) { setProblem(taxProblem); return; }
+    if (placeProblem(shop, true)) { setProblem('Titik lokasi usaha belum bisa dibaca. Perbaiki atau kosongkan kolomnya.'); return; }
     setBusy(true);
     setProblem('');
     try {
       await backend.saveSettings(business.id, {
         ...form, ...Object.fromEntries(TEXT_FIELDS.map(name => [name, form[name].trim()])),
-        tax: collectsTax ? Number(form.tax) : 0, opening: opening ? saved.opening : Number(form.opening) || 0,
+        shopPlace: readPlace(shop), tax: collectsTax ? Number(form.tax) : 0, opening: opening ? saved.opening : Number(form.opening) || 0,
         qrisImageFile: qris.file, removeQrisImage: qris.remove, receiptLogoFile: logo.file, removeReceiptLogo: logo.remove
       });
       notify('Pengaturan tersimpan.');
       const fresh = await refresh().catch(() => notify('Pengaturan tersimpan, tetapi tampilan belum diperbarui. Muat ulang aplikasi.', 'error'));
-      if (fresh) setForm(fresh.settings);
+      if (fresh) { setForm(fresh.settings); setShop(placeText(fresh.settings.shopPlace)); }
       setLogo(noImage);
       setQris(noImage);
     } catch (error) {
@@ -118,6 +122,11 @@ export default function Settings() {
         <Group title="QRIS" note="Kode statis milik usaha. Kasir memeriksa dana masuk sendiri; aplikasi tidak memverifikasi pembayaran.">
           <ImageField label="Gambar QRIS" note="Tampil di layar pembayaran." savedUrl={saved.qrisImageUrl} removable={!!saved.qrisImagePath} value={qris} onChange={setQris} />
         </Group>
+        {saved.deliveries && (
+          <Group title="Pengiriman" note="Dipakai sebagai titik ambil setiap pengiriman baru. Pengiriman yang sudah dibuat tidak berubah.">
+            <PlaceField label="Titik lokasi usaha" value={shop} onChange={setShop} needsPoint />
+          </Group>
+        )}
         <Box sx={{ pl: { md: '280px' }, pb: 3.5 }}>
           {problem && <Alert severity="error" sx={{ mb: 2, maxWidth: 520 }}>{problem}</Alert>}
           <Button type="submit" variant="contained" loading={busy}>Simpan pengaturan</Button>

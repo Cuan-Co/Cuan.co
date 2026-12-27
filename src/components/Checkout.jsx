@@ -16,13 +16,14 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { backend } from '#backend';
 import { useApp } from '../app-context.js';
 import { cash } from '../lib/format.js';
+import { toRecord } from '../lib/delivery.js';
 import { lineTotal } from '../lib/pos.js';
 import { brand } from '../theme.js';
 import { MoneyField } from './common.jsx';
 import { LedgerRow } from './Paper.jsx';
 
 export default function Checkout({ totals, onClose, onPaid }) {
-  const { user, business, data: { settings, items }, cart, emptyCart, notify, refresh } = useApp();
+  const { user, business, data: { settings, items }, cart, delivery, emptyCart, notify, refresh } = useApp();
   const phone = useMediaQuery('(max-width: 599.95px)');
   const [method, setMethod] = useState('Tunai');
   const [received, setReceived] = useState(String(Math.ceil(totals.total)));
@@ -43,9 +44,10 @@ export default function Checkout({ totals, onClose, onPaid }) {
       const { name, type, unit, price, cost, track } = items.find(item => item.id === id);
       return { id, name, type, unit, qty, price, cost, line: lineTotal(price, qty), track };
     });
+    if (totals.fee) lines.push({ name: 'Ongkos kirim', type: 'Jasa', unit: 'kali', qty: 1, price: totals.fee, cost: 0, line: totals.fee, track: false, deliveryFee: true });
     let result;
     try {
-      result = await backend.checkout(business.id, cart, totals.discount, method, isCash ? paid : 0);
+      result = await backend.checkout(business.id, cart, totals.discount, method, isCash ? paid : 0, delivery && { fee: totals.fee, record: toRecord(delivery) });
     } catch (error) {
       setProblem(error.message || 'Transaksi gagal disimpan.');
       setBusy(false);
@@ -53,7 +55,7 @@ export default function Checkout({ totals, onClose, onPaid }) {
     }
     let sale = {
       id: result.sale_number, dbId: result.sale_id, date: new Date().toISOString(), createdBy: user.id, method, status: 'Selesai', reason: '',
-      subtotal: Number(result.subtotal ?? totals.subtotal), discount: Number(result.discount ?? totals.discount),
+      subtotal: Number(result.subtotal ?? totals.subtotal + totals.fee), discount: Number(result.discount ?? totals.discount),
       tax: Number(result.tax ?? totals.tax), total: Number(result.total ?? totals.total),
       received: Number(result.amount_received ?? paid), change: Number(result.change_due ?? (isCash ? change : 0)), items: lines
     };
@@ -65,7 +67,7 @@ export default function Checkout({ totals, onClose, onPaid }) {
       notify('Transaksi tersimpan. Data belum diperbarui; muat ulang aplikasi.', 'error');
     }
     emptyCart();
-    onPaid(sale);
+    onPaid({ ...sale, deliveryNumber: result.delivery_number });
   };
 
   return (
@@ -75,6 +77,7 @@ export default function Checkout({ totals, onClose, onPaid }) {
         <Box sx={{ bgcolor: 'primary.main', color: '#fff', borderRadius: 1, px: 2, py: 1.5, mb: 2.5 }}>
           <div>Total yang harus dibayar</div>
           <Box sx={{ color: brand.gold, fontSize: '2.25rem', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.02em' }}>{cash(totals.total)}</Box>
+          {delivery && <LedgerRow label="Ongkos kirim" value={totals.fee ? cash(totals.fee) : 'Gratis ongkir'} sx={{ pb: 0, '& > span': { color: '#fff' } }} />}
         </Box>
         <ToggleButtonGroup exclusive fullWidth value={method} onChange={(_event, value) => { if (value) { setMethod(value); setVerified(false); setProblem(''); } }} aria-label="Metode pembayaran">
           <ToggleButton value="Tunai">Tunai</ToggleButton>

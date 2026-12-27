@@ -5,9 +5,13 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import Link from '@mui/material/Link';
+import Typography from '@mui/material/Typography';
 import Print from '@mui/icons-material/Print';
 import { useApp } from '../app-context.js';
 import { cash, formatDate, number } from '../lib/format.js';
+import { sum } from '../lib/pos.js';
+import { hrefFor } from '../lib/routes.js';
 import { ReceiptPaper, TearLine } from './Paper.jsx';
 
 const Row = ({ label, value, strong }) => (
@@ -19,6 +23,8 @@ const Row = ({ label, value, strong }) => (
 export function Receipt({ sale }) {
   const { data: { settings }, user } = useApp();
   const ownName = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Kasir').trim();
+  const goods = sale.items.filter(line => !line.deliveryFee);
+  const fee = sum(sale.items, line => (line.deliveryFee ? line.line : 0));
   const cashier = sale.cashierName || (sale.createdBy === user.id ? ownName : 'Kasir');
   return (
     <Box sx={{ fontSize: '0.8125rem', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
@@ -36,15 +42,16 @@ export function Receipt({ sale }) {
       {sale.status === 'Dibatalkan' && <Row strong label="Status" value="Dibatalkan" />}
       {sale.status === 'Dibatalkan' && sale.reason && <Row label="Alasan" value={sale.reason} />}
       <TearLine sx={{ my: 1.25 }} />
-      {sale.items.map((line, index) => (
+      {goods.map((line, index) => (
         <Box key={index} sx={{ mb: 0.75 }}>
           <div>{line.name}</div>
           <Row label={`${number(line.qty)} x ${cash(line.price)}`} value={cash(line.line)} />
         </Box>
       ))}
-      <TearLine sx={{ my: 1.25 }} />
-      <Row label="Subtotal" value={cash(sale.subtotal)} />
+      {goods.length > 0 && <TearLine sx={{ my: 1.25 }} />}
+      {goods.length > 0 && <Row label="Subtotal" value={cash(sale.subtotal - fee)} />}
       {sale.discount > 0 && <Row label="Diskon" value={`-${cash(sale.discount)}`} />}
+      {fee > 0 && <Row label="Ongkos kirim" value={cash(fee)} />}
       {sale.tax > 0 && <Row label="Pajak" value={cash(sale.tax)} />}
       <Row strong label="Total" value={cash(sale.total)} />
       <Row label={sale.method} value={cash(sale.received)} />
@@ -60,6 +67,7 @@ export function ReceiptDialog({ sale, justPaid, onClose }) {
       <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="receipt-title">
         <DialogTitle id="receipt-title">{justPaid ? 'Transaksi tersimpan' : 'Struk transaksi'}</DialogTitle>
         <DialogContent sx={{ bgcolor: 'background.default', py: '20px !important' }}>
+          {sale.deliveryNumber && <Typography sx={{ mb: 2 }}>Pengiriman {sale.deliveryNumber} dibuat. <Link href={hrefFor('pengiriman')}>Pilih pengantar</Link></Typography>}
           <ReceiptPaper sx={{ maxWidth: 320, mx: 'auto', px: 2.5, pt: 2.5 }}><Box sx={{ pb: 2 }}><Receipt sale={sale} /></Box></ReceiptPaper>
         </DialogContent>
         <DialogActions sx={{ pt: '16px !important' }}>

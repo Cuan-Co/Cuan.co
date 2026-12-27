@@ -12,13 +12,14 @@ export const lineTotal = (price, qty) => Math.round(price * qty);
 const percentOf = (amount, percent) => Math.round(amount * Math.round((Number(percent) || 0) * 100) / 10000);
 
 // checkout_sale in Supabase must round the same way, or exact cash is rejected.
-export function cartTotals(cart, items, discountPercent, settings) {
+// The discount never touches the delivery fee.
+export function cartTotals(cart, items, discountPercent, settings, fee = 0) {
   const priceOf = new Map(items.map(item => [item.id, item.price]));
   const subtotal = sum(cart, line => lineTotal(priceOf.get(line.id) || 0, line.qty));
   const percent = Math.min(Math.max(0, Number(discountPercent) || 0), 100);
   const discount = percentOf(subtotal, percent);
-  const tax = percentOf(subtotal - discount, settings.tax);
-  return { subtotal, discountPercent: percent, discount, tax, total: subtotal - discount + tax };
+  const tax = percentOf(subtotal - discount + fee, settings.tax);
+  return { subtotal, discountPercent: percent, discount, fee, tax, total: subtotal - discount + fee + tax };
 }
 
 /** Returns { cart } with the change applied, or { cart, problem } when stock does not allow it. */
@@ -43,7 +44,7 @@ export function cartProblem(cart, items) {
 }
 
 const costOf = sales => sum(sales, sale => sum(sale.items, line => line.cost * line.qty));
-const unitsOf = sales => sum(sales, sale => sum(sale.items, line => line.qty));
+const unitsOf = sales => sum(sales, sale => sum(sale.items, line => (line.deliveryFee ? 0 : line.qty)));
 const inRange = (date, from, to) => { const key = keyDate(date); return key >= from && key <= to; };
 export const between = (rows, from, to) => rows.filter(row => inRange(row.date, from, to));
 export const newestFirst = rows => [...rows].sort((a, b) => new Date(b.date) - new Date(a.date));

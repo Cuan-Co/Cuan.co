@@ -23,6 +23,8 @@ export default function App() {
   const [data, setData] = useState(null);
   const [cart, setCart] = useState([]);
   const [discountPercent, setDiscountPercent] = useState('');
+  // The delivery form of the current order, or null when the customer takes it along.
+  const [delivery, setDelivery] = useState(null);
   const [toast, setToast] = useState(null);
   // On phones the bottom edge holds the navigation and the cart bar.
   const phone = useMediaQuery('(max-width: 899.95px)');
@@ -31,7 +33,7 @@ export default function App() {
   const visit = useRef(0);
 
   const notify = useCallback((text, severity = 'success') => setToast({ text, severity, key: Date.now() }), []);
-  const emptyCart = useCallback(() => { setCart([]); setDiscountPercent(''); }, []);
+  const emptyCart = useCallback(() => { setCart([]); setDiscountPercent(''); setDelivery(null); }, []);
   // A discount belongs to one customer, so it ends with the cart, however the cart was emptied.
   useEffect(() => { if (!cart.length) setDiscountPercent(''); }, [cart.length]);
 
@@ -155,8 +157,8 @@ export default function App() {
   const role = business?.role === 'admin' ? 'admin' : 'cashier';
   const app = useMemo(() => ({
     user, business, data, role, isAdmin: role === 'admin',
-    cart, setCart, discountPercent, setDiscountPercent, emptyCart, notify, refresh, logout, switchBusiness
-  }), [user, business, data, role, cart, discountPercent, emptyCart, notify, refresh, logout, switchBusiness]);
+    cart, setCart, discountPercent, setDiscountPercent, delivery, setDelivery, emptyCart, notify, refresh, logout, switchBusiness
+  }), [user, business, data, role, cart, discountPercent, delivery, emptyCart, notify, refresh, logout, switchBusiness]);
 
   return (
     <>

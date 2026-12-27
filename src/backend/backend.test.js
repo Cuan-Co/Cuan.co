@@ -32,7 +32,7 @@ it('loads a business and signs product photos', async () => {
   };
   const { business, data } = await backend.loadBusiness('b1');
   expect(business.name).toBe('Toko');
-  expect(data.settings).toMatchObject({ tax: 11, opening: 5000 });
+  expect(data.settings).toMatchObject({ tax: 11, opening: 5000, deliveries: false, shopPlace: null });
   expect(data.items[0]).toMatchObject({ type: 'Barang', price: 7500, stock: 3 });
   expect(data.items[0].imageUrl).toContain('/object/sign/x?token=t');
   expect(data.sales[0]).toMatchObject({ id: 'TRX-1', method: 'Tunai', status: 'Selesai' });
@@ -43,6 +43,21 @@ it('sends checkout in the shape the database function expects', async () => {
   routes['POST /rest/v1/rpc/checkout_sale'] = { body: { sale_id: 's1' } };
   await backend.checkout('b1', [{ id: 'i1', qty: 2 }], 500, 'QRIS', 0);
   expect(requests[0].body).toEqual({ p_business_id: 'b1', p_lines: [{ item_id: 'i1', quantity: 2 }], p_discount: 500, p_payment_method: 'qris', p_amount_received: 0 });
+});
+
+it('sends an order that is delivered to its own function, and reads deliveries back', async () => {
+  routes = {
+    'POST /rest/v1/rpc/checkout_delivery_sale': { body: { sale_id: 's1' } },
+    'POST /rest/v1/rpc/list_deliveries': { body: [{ id: 'd1', delivery_number: 'DO-1', version: 3, status: 'waiting', recipient_name: 'Budi', recipient_phone: '08123456789', address: 'Jl. A', latitude: -6.2, longitude: 106.8, items: [{ name: 'Teh', quantity: 2, unit: 'pcs' }] }] },
+    'POST /rest/v1/rpc/set_delivery_status': { body: null }
+  };
+  await backend.checkout('b1', [], 0, 'Tunai', 15000, { fee: 15000, record: { address: 'Jl. A' } });
+  expect(requests[0].body).toEqual({ p_business_id: 'b1', p_lines: [], p_discount: 0, p_payment_method: 'cash', p_amount_received: 15000, p_delivery_fee: 15000, p_delivery: { address: 'Jl. A' } });
+  const [delivery] = await backend.listDeliveries('b1');
+  expect(requests[1].body).toEqual({ p_business_id: 'b1', p_from: null, p_to: null });
+  expect(delivery).toMatchObject({ number: 'DO-1', place: { lat: -6.2, lng: 106.8 }, pickup: null, items: [{ name: 'Teh', qty: 2 }] });
+  await backend.setDeliveryStatus(delivery, 'delivered', { receivedBy: 'Budi' });
+  expect(requests[2].body).toMatchObject({ p_delivery_id: 'd1', p_version: 3, p_status: 'delivered', p_received_by: 'Budi', p_latitude: null });
 });
 
 it('keeps the item and returns a warning when only the photo upload fails', async () => {

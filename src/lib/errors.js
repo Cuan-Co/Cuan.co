@@ -21,6 +21,11 @@ const CODE_ERRORS = {
 };
 export const codeErrorText = error => CODE_ERRORS[error?.code] || 'Kode belum terkirim. Periksa koneksi, lalu coba lagi.';
 
+/** The database already explains a refused change in Indonesian. */
+export const deliveryErrorText = error => (/network|fetch/i.test(error?.message || '')
+  ? 'Koneksi terputus. Perubahan belum tersimpan, coba lagi.'
+  : error?.message || 'Perubahan belum tersimpan. Coba lagi.');
+
 const ADMIN_ERRORS = {
   42501: 'Sesi admin tidak lagi aktif. Masuk kembali sebagai admin lalu coba lagi.',
   P0002: 'Data pengguna sudah berubah. Muat ulang daftar untuk melihat status terbaru.',
