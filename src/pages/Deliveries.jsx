@@ -20,11 +20,13 @@ import { ConfirmDialog, DateRange, EmptyState, PageHeader, Panel } from '../comp
 import DeliveryForm from '../components/DeliveryForm.jsx';
 import DeliveryNote from '../components/DeliveryNote.jsx';
 import { DeliveredDialog, FailedDialog } from '../components/DeliveryOutcome.jsx';
+import { CourierPosition, LiveLinkDialog, SharingPanel, StartDialog } from '../components/Sharing.jsx';
 import { elapsed, EMPTY_DELIVERY, isFinished, STATUS, toForm, toRecord } from '../lib/delivery.js';
 import { deliveryErrorText } from '../lib/errors.js';
-import { formatDateTime, monthStart, number, today } from '../lib/format.js';
+import { formatDateTime, keyDate, monthStart, number, today } from '../lib/format.js';
 import { phoneDigits, routeUrl, whatsappUrl } from '../lib/places.js';
 import { hrefFor, useRouteTarget } from '../lib/routes.js';
+import { usePositionSharing } from '../lib/sharing.js';
 import { brand } from '../theme.js';
 
 const TABS = { active: 'Aktif', finished: 'Riwayat' };
@@ -34,6 +36,11 @@ const rowId = id => `delivery-${id}`;
 const keepPlace = id => setTimeout(() => {
   if (document.activeElement === document.body) (document.getElementById(rowId(id)) || document.querySelector('main'))?.focus({ preventScroll: true });
 });
+// Positions change all the time on a trip. Otherwise only a new or changed delivery can appear.
+const CHECK_MOVING = 5000;
+const CHECK_IDLE = 30000;
+const COURIER_DAYS = 30; // list_deliveries gives couriers no older ones.
+const courierRange = () => ({ from: keyDate(Date.now() - COURIER_DAYS * 86400000), to: today() });
 const outside = { target: '_blank', rel: 'noreferrer' };
 
 function RowMenu({ delivery, canManage, isAdmin, onOpen }) {
@@ -67,7 +74,7 @@ function StatusLine({ delivery }) {
   );
 }
 
-function Delivery({ delivery, marked, people, canManage, isAdmin, busy, onAssign, onStatus, onOpen }) {
+function Delivery({ delivery, marked, people, canManage, isAdmin, isMine, busy, onAssign, onStatus, onOpen }) {
   const active = !isFinished(delivery);
   const { status, recipient } = delivery;
   const known = people.some(person => person.id === delivery.courierId);
@@ -98,6 +105,7 @@ function Delivery({ delivery, marked, people, canManage, isAdmin, busy, onAssign
             </Stack>
           </Stack>
         )}
+        {status === 'on_the_way' && !isMine && delivery.position !== undefined && <CourierPosition delivery={delivery} />}
       </Box>
       <Stack sx={{ gap: 1, justifyContent: 'flex-start' }}>
         {active && canManage ? (
@@ -114,6 +122,9 @@ function Delivery({ delivery, marked, people, canManage, isAdmin, busy, onAssign
           <>
             <Button variant="contained" disabled={busy} onClick={() => onOpen('delivered', delivery)} aria-label={`Sudah diterima ${recipient}`}>Sudah diterima</Button>
             <Button color="error" disabled={busy} onClick={() => onOpen('failed', delivery)} aria-label={`Gagal diantar ke ${recipient}`}>Gagal diantar</Button>
+            {isMine && delivery.position !== undefined && (
+              <Button disabled={busy} onClick={() => onOpen('link', delivery)} aria-label={`${delivery.liveUrl ? 'Ubah' : 'Tempel'} tautan lokasi untuk ${recipient}`}>{delivery.liveUrl ? 'Ubah tautan lokasi' : 'Tempel tautan lokasi'}</Button>
+            )}
           </>
         )}
         {status === 'failed' && canManage && <Button variant="contained" loading={busy} onClick={() => onStatus('waiting')} aria-label={`Kirim ulang ke ${recipient}`}>Kirim ulang</Button>}
@@ -123,10 +134,12 @@ function Delivery({ delivery, marked, people, canManage, isAdmin, busy, onAssign
 }
 
 export default function Deliveries() {
-  const { user, business, isAdmin, setDelivery, notify } = useApp();
+  const { user, business, role, isAdmin, setDelivery, notify } = useApp();
+  const isCourier = role === 'courier';
   const [tab, setTab] = useState('active');
-  const [range, setRange] = useState({ from: monthStart(), to: today() });
-  const [loaded, setLoaded] = useState(null);
+  const [range, setRange] = useState(() => (isCourier ? courierRange() : { from: monthStart(), to: today() }));
+  const [active, setActive] = useState(null);
+  const [finished, setFinished] = useState(null);
   const [people, setPeople] = useState([]);
   const [problem, setProblem] = useState('');
   const [busyId, setBusyId] = useState(null);
@@ -135,25 +148,62 @@ export default function Deliveries() {
   const target = useRouteTarget();
   const shown = useRef('');
   const { from, to } = range;
-  const view = tab === 'active' ? tab : `${from} ${to}`;
-  const rows = loaded?.view === view ? loaded.rows : null;
+  const period = tab === 'finished' ? `${from} ${to}` : '';
+  const rows = !period ? active : finished?.period === period ? finished.rows : null;
+  const isMine = row => row.courierId === user.id;
 
   const load = useCallback(async () => {
     const current = ++request.current;
     setProblem('');
     try {
-      const [list, members] = await Promise.all([
-        backend.listDeliveries(business.id, view === 'active' ? undefined : { from, to }), backend.listDeliveryPeople(business.id)
+      const [list, past, members] = await Promise.all([
+        backend.listDeliveries(business.id), period && backend.listDeliveries(business.id, { from, to }), isCourier ? [] : backend.listDeliveryPeople(business.id)
       ]);
       if (current !== request.current) return;
-      setLoaded({ view, rows: list });
+      setActive(list);
+      if (period) setFinished({ period, rows: past });
       setPeople(members);
     } catch (error) {
       console.error(error);
-      if (current === request.current) setProblem('Daftar pengiriman belum bisa dimuat. Periksa koneksi, lalu coba lagi.');
+      if (current !== request.current) return;
+      setProblem('Daftar pengiriman belum bisa dimuat. Periksa koneksi, lalu coba lagi.');
+      setActive(list => list && [...list]); // Plans the next check.
     }
-  }, [business.id, view, from, to]);
+  }, [business.id, isCourier, period, from, to]);
   useEffect(() => { void load(); return () => { request.current += 1; }; }, [load]);
+
+  // Every answer sets the list again, also after a failure, so the next check follows and the shown ages stay right.
+  useEffect(() => {
+    if (tab !== 'active' || !active) return undefined;
+    const check = async () => {
+      if (document.hidden) return;
+      const current = request.current;
+      try {
+        const seen = await backend.checkDeliveries(business.id);
+        if (current !== request.current || !seen) return;
+        if (seen.size !== active.length || active.some(row => seen.get(row.id)?.version !== row.version)) { await load(); return; }
+        setProblem('');
+        setActive(active.map(row => ({ ...row, ...seen.get(row.id) })));
+      } catch (error) {
+        console.error(error);
+        if (current !== request.current) return;
+        if (error.code === '42501') await load(); else setActive([...active]);
+      }
+    };
+    const timer = setTimeout(check, active.some(row => row.status === 'on_the_way') ? CHECK_MOVING : CHECK_IDLE);
+    document.addEventListener('visibilitychange', check);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check); };
+  }, [tab, active, business.id, load]);
+
+  const trips = active?.filter(row => row.status === 'on_the_way' && isMine(row) && row.position !== undefined);
+  const sharing = usePositionSharing({ businessId: business.id, userId: user.id, delivering: trips && trips.length > 0, onEnded: load });
+  const stopSharing = async () => {
+    try { await sharing.stop(); notify('Posisi Anda tidak dibagikan lagi.'); } catch (error) {
+      console.error(error);
+      notify('Koneksi terputus. Posisi baru tidak dikirim, tetapi posisi terakhir belum terhapus.', 'error');
+    }
+    await load();
+  };
 
   // Newest deliveries are last in the list, so the one just paid for may be off screen.
   useEffect(() => {
@@ -182,33 +232,44 @@ export default function Deliveries() {
   };
   const close = () => setOpen(null);
   const { kind, delivery } = open || {};
+  const changeStatus = (row, status) => {
+    if (status === 'on_the_way' && isMine(row) && row.position !== undefined) { setOpen({ kind: 'start', delivery: row }); return; }
+    void run(row, () => backend.setDeliveryStatus(row, status), status === 'on_the_way' ? 'Pengiriman dimulai.' : 'Pengiriman kembali menunggu.');
+  };
   const start = () => { setDelivery(current => current || EMPTY_DELIVERY); window.location.hash = hrefFor('kasir'); };
 
   return (
     <>
-      <PageHeader title="Pengiriman" note={isAdmin ? '' : 'Yang Anda buat atau antar'}>
+      <PageHeader title="Pengiriman" note={isAdmin ? '' : isCourier ? 'Tugas mengantar Anda' : 'Yang Anda buat atau antar'}>
         <Stack direction="row" sx={{ gap: 1 }}>
           <Button onClick={load}>Muat ulang</Button>
-          <Button variant="outlined" onClick={start}>Buat pengiriman</Button>
+          {!isCourier && <Button variant="outlined" onClick={start}>Buat pengiriman</Button>}
         </Stack>
       </PageHeader>
+      {trips?.length > 0 && <SharingPanel sharing={sharing} stored={trips.some(row => row.position)} onStop={stopSharing} />}
       <PageTabs label="Pengiriman" tabs={TABS} value={tab} onChange={setTab} />
       <TabPanel id={tab}>
-        {tab === 'finished' && <Box sx={{ mb: 2 }}><DateRange {...range} onChange={setRange} latest={today()} /></Box>}
+        {tab === 'finished' && (isCourier
+          ? <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>{COURIER_DAYS} hari terakhir</Typography>
+          : <Box sx={{ mb: 2 }}><DateRange {...range} onChange={setRange} latest={today()} /></Box>)}
         {problem && <Alert severity="error" action={<Button color="inherit" size="small" onClick={load}>Coba lagi</Button>} sx={{ mb: 2 }}>{problem}</Alert>}
         {(rows || !problem) && (
           <Panel>
             {!rows && <Box role="status" sx={{ p: 2 }}><Typography variant="body2">Memuat pengiriman…</Typography><Skeleton width="60%" /><Skeleton width="40%" /></Box>}
-            {rows?.length === 0 && (tab === 'active'
+            {rows?.length === 0 && isCourier && (tab === 'active'
+              ? <EmptyState title="Belum ada tugas">Tugas baru muncul di sini setelah admin atau kasir memilih Anda.</EmptyState>
+              : <EmptyState title={`Belum ada kiriman yang berakhir dalam ${COURIER_DAYS} hari terakhir`} />)}
+            {rows?.length === 0 && !isCourier && (tab === 'active'
               ? <EmptyState title="Belum ada pengiriman">Pilih Diantar di Kasir untuk membuatnya.</EmptyState>
               : <EmptyState title="Tidak ada pengiriman yang berakhir pada periode ini">Ubah tanggal untuk melihat pengiriman lain.</EmptyState>)}
             {rows?.length > 0 && (
               <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {rows.map(row => (
                   <Delivery
-                    key={row.id} delivery={row} marked={row.number === target} people={people} isAdmin={isAdmin} canManage={isAdmin || row.createdBy === user.id} busy={busyId === row.id}
+                    key={row.id} delivery={row} marked={row.number === target} people={people} isAdmin={isAdmin} isMine={isMine(row)} busy={busyId === row.id}
+                    canManage={isAdmin || (!isCourier && row.createdBy === user.id)}
                     onAssign={id => run(row, () => backend.assignDelivery(row, id), 'Pengantar disimpan.')}
-                    onStatus={status => run(row, () => backend.setDeliveryStatus(row, status), status === 'on_the_way' ? 'Pengiriman dimulai.' : 'Pengiriman kembali menunggu.')}
+                    onStatus={status => changeStatus(row, status)}
                     onOpen={(next, target) => setOpen({ kind: next, delivery: target })}
                   />
                 ))}
@@ -224,6 +285,16 @@ export default function Deliveries() {
           onSave={async form => { await save(delivery.id, () => backend.updateDelivery(delivery, toRecord(form)), 'Data kirim diperbarui.'); close(); }}
         />
       )}
+      {kind === 'start' && (
+        <StartDialog
+          delivery={delivery} onClose={close}
+          onStart={async share => {
+            await save(delivery.id, () => backend.setDeliveryStatus(delivery, 'on_the_way'), 'Pengiriman dimulai.');
+            if (share) sharing.start(); else if (sharing.on) await stopSharing();
+          }}
+        />
+      )}
+      {kind === 'link' && <LiveLinkDialog delivery={delivery} onClose={close} onSave={url => save(delivery.id, () => backend.setLiveLocation(delivery.id, url), url ? 'Tautan lokasi disimpan.' : 'Tautan lokasi dihapus.')} />}
       {kind === 'delivered' && <DeliveredDialog delivery={delivery} onClose={close} onSave={values => save(delivery.id, () => backend.setDeliveryStatus(delivery, 'delivered', values), 'Pengiriman selesai.')} />}
       {kind === 'failed' && <FailedDialog delivery={delivery} onClose={close} onSave={values => save(delivery.id, () => backend.setDeliveryStatus(delivery, 'failed', values), 'Pengiriman ditandai gagal.')} />}
       {kind === 'cancel' && (

@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
+export const ROLES = { admin: 'Admin', cashier: 'Kasir', courier: 'Kurir' };
+
 export const ROUTES = [
   { id: 'ringkasan', label: 'Ringkasan' },
   { id: 'kasir', label: 'Kasir', cashier: true },
   { id: 'transaksi', label: 'Transaksi', cashier: true },
-  { id: 'pengiriman', label: 'Pengiriman', cashier: true, needs: 'deliveries' },
+  { id: 'pengiriman', label: 'Pengiriman', cashier: true, courier: true, needs: 'deliveries' },
   { id: 'katalog', label: 'Barang & Jasa' },
   { id: 'biaya', label: 'Biaya' },
   { id: 'laporan', label: 'Laporan' },
@@ -14,7 +16,7 @@ export const ROUTES = [
 
 /** `needs` names a setting that is off until the database supports the page. */
 export const allowedRoutes = (role, settings) =>
-  ROUTES.filter(route => (role === 'admin' || route.cashier) && (!route.needs || settings[route.needs]));
+  ROUTES.filter(route => (role === 'admin' || route[role]) && (!route.needs || settings[route.needs]));
 /** `target` names one record on the page, such as a delivery number. */
 export const hrefFor = (id, target) => (target ? `#/${id}/${target}` : `#/${id}`);
 

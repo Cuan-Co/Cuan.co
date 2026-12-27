@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { ReceiptPaper, TearLine } from '../components/Paper.jsx';
+import { ROLES } from '../lib/routes.js';
 
 function Counter({ title, intro, children, footer }) {
   return (
@@ -73,7 +74,7 @@ export function AuthForm({ email = '', message = '', isError = false, onSubmit }
   }));
   return (
     <Counter
-      title={signup ? 'Daftar sebagai kasir' : 'Masuk ke kasir'}
+      title={signup ? 'Daftar akun baru' : 'Masuk ke Cuan.Co'}
       intro={signup ? 'Minta kode usaha kepada admin. Akun baru bisa dipakai setelah disetujui.' : ''}
       footer={(
         <Button type="button" onClick={() => { setMode(signup ? 'login' : 'signup'); setProblem(''); }}>
@@ -131,7 +132,7 @@ export function BusinessPicker({ email, choices, onPick, onCreate, onLogout }) {
         {choices.map(choice => (
           <Button key={choice.id} variant="outlined" onClick={() => onPick(choice)} sx={{ justifyContent: 'space-between', textAlign: 'left', py: 1.5 }}>
             <span>{choice.name}</span>
-            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{choice.role === 'admin' ? 'Admin' : 'Kasir'}</Box>
+            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{ROLES[choice.role]}</Box>
           </Button>
         ))}
         {onCreate && <Button onClick={onCreate}>Buat usaha lain</Button>}

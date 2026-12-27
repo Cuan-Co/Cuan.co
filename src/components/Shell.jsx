@@ -15,7 +15,7 @@ import MenuIcon from '@mui/icons-material/Menu';
 import PointOfSaleOutlined from '@mui/icons-material/PointOfSaleOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import { useApp } from '../app-context.js';
-import { allowedRoutes, hrefFor, ROUTES, useRoute } from '../lib/routes.js';
+import { allowedRoutes, hrefFor, ROLES, ROUTES, useRoute } from '../lib/routes.js';
 import { brand } from '../theme.js';
 import Home from '../pages/Home.jsx';
 import Pos from '../pages/Pos.jsx';
@@ -52,7 +52,7 @@ function AccountMenu({ routes, page }) {
       <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { elevation: 4, sx: { minWidth: 240 } } }}>
         <Box component="li" role="presentation" sx={{ px: 2, py: 1 }}>
           <Typography sx={{ fontWeight: 600 }}>{business.name}</Typography>
-          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{user.email}, {role === 'admin' ? 'Admin' : 'Kasir'}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{user.email}, {ROLES[role]}</Typography>
         </Box>
         <Divider component="li" />
         {routes.filter(route => route.account).map(route => (

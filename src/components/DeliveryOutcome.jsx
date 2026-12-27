@@ -17,7 +17,7 @@ import { currentPoint } from '../lib/places.js';
 const OTHER = 'Lainnya';
 
 /** `onSubmit` returns false when a field shows the problem itself. */
-function OutcomeDialog({ title, note, submitLabel, color, onSubmit, onClose, children }) {
+export function OutcomeDialog({ title, note, submitLabel, color, onSubmit, onClose, children }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const submit = async event => {

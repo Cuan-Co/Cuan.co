@@ -10,7 +10,7 @@ import { AuthForm, BusinessCreate, BusinessPicker, CodeForm, Gate, Loading } fro
 const Shell = lazy(() => import('./components/Shell.jsx'));
 
 const APPROVAL = {
-  pending: ['Pendaftaran sedang ditinjau', 'Admin sedang meninjau pendaftaran Anda. Setelah disetujui, Anda bisa masuk sebagai kasir.'],
+  pending: ['Pendaftaran sedang ditinjau', 'Admin sedang meninjau pendaftaran Anda. Setelah disetujui, Anda bisa langsung memakai aplikasi.'],
   rejected: ['Pendaftaran belum disetujui', 'Hubungi admin jika Anda merasa ini kekeliruan.'],
   none: ['Akun belum terhubung', 'Hubungi admin usaha untuk menghubungkan akun Anda.']
 };
@@ -41,7 +41,7 @@ export default function App() {
     const current = ++visit.current;
     setView({ kind: 'loading', message: `Memuat usaha ${choice.name}…` });
     try {
-      const loaded = await backend.loadBusiness(choice.id);
+      const loaded = await backend.loadBusiness(choice.id, choice.role);
       if (current !== visit.current) return;
       emptyCart();
       setBusiness({ ...choice, name: loaded.business.name });
@@ -123,7 +123,7 @@ export default function App() {
         if (session.user.id !== userId.current) await enterSession(session);
         return;
       }
-      setView({ kind: 'auth', email, message: 'Pendaftaran terkirim. Coba masuk jika akun Anda sudah ada. Jika ini pendaftaran baru, admin akan meninjau akses kasir.' });
+      setView({ kind: 'auth', email, message: 'Pendaftaran terkirim. Coba masuk jika akun Anda sudah ada. Jika ini pendaftaran baru, admin akan meninjaunya.' });
     } catch (error) {
       if (mode === 'signup' && isDuplicateEmail(error)) {
         setView({ kind: 'auth', email, message: 'Email ini sudah terdaftar. Silakan masuk dengan kata sandi akun Anda.' });
@@ -146,15 +146,15 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     const current = visit.current;
-    const loaded = await backend.loadBusiness(business.id);
+    const loaded = await backend.loadBusiness(business.id, business.role);
     if (current !== visit.current) return null;
     setBusiness(previous => ({ ...previous, name: loaded.business.name }));
     setData(loaded.data);
     return loaded.data;
-  }, [business?.id]);
+  }, [business?.id, business?.role]);
 
   const switchBusiness = useCallback(() => setView({ kind: 'picker' }), []);
-  const role = business?.role === 'admin' ? 'admin' : 'cashier';
+  const role = business?.role;
   const app = useMemo(() => ({
     user, business, data, role, isAdmin: role === 'admin',
     cart, setCart, discountPercent, setDiscountPercent, delivery, setDelivery, emptyCart, notify, refresh, logout, switchBusiness

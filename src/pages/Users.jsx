@@ -12,6 +12,7 @@ import { useApp } from '../app-context.js';
 import { ConfirmDialog, PageHeader, Panel, Section } from '../components/common.jsx';
 import { adminErrorText } from '../lib/errors.js';
 import { formatDate } from '../lib/format.js';
+import { ROLES } from '../lib/routes.js';
 
 function Person({ name, detail, email, children }) {
   return (
@@ -22,6 +23,22 @@ function Person({ name, detail, email, children }) {
       </Box>
       {children}
     </Stack>
+  );
+}
+
+const roleOptions = roles => roles.map(role => <MenuItem key={role} value={role}>{ROLES[role]}</MenuItem>);
+
+function Applicant({ person, busy, onApprove, onReject }) {
+  const [role, setRole] = useState('cashier');
+  const name = person.display_name || person.email;
+  return (
+    <Person name={person.display_name || 'Pengguna baru'} email={person.email} detail={`Mendaftar ${formatDate(person.created_at)}`}>
+      <Stack direction="row" sx={{ gap: 1, flex: 'none', alignItems: 'center' }}>
+        <TextField select label="Peran" value={role} onChange={event => setRole(event.target.value)} disabled={busy} fullWidth={false} sx={{ width: 112 }}>{roleOptions(['cashier', 'courier'])}</TextField>
+        <Button variant="contained" loading={busy} aria-label={`Setujui ${name}`} onClick={() => onApprove(role)}>Setujui</Button>
+        <Button color="error" disabled={busy} aria-label={`Tolak ${name}`} onClick={onReject}>Tolak</Button>
+      </Stack>
+    </Person>
   );
 }
 
@@ -87,7 +104,7 @@ export default function Users() {
               <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: { xs: 1, sm: 2 }, alignItems: { sm: 'center' }, justifyContent: 'space-between', px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
                 <Box>
                   <Box sx={{ fontWeight: 600 }}>Kode usaha</Box>
-                  <Box sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>Bagikan kepada calon kasir untuk diisi saat mendaftar.</Box>
+                  <Box sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>Bagikan kepada calon kasir atau kurir untuk diisi saat mendaftar.</Box>
                 </Box>
                 {code.status === 'loading' && <Skeleton width={120} height={32} />}
                 {code.status === 'ready' && <Box sx={{ fontSize: '1.25rem', fontWeight: 600, userSelect: 'all', flex: 'none' }}>{code.value}</Box>}
@@ -99,15 +116,13 @@ export default function Users() {
                 )}
               </Stack>
               {!people && <LoadingRows label="Memuat pendaftaran…" />}
-              {people && !people.pending.length && <Typography sx={{ p: 2, color: 'text.secondary' }}>Tidak ada pendaftaran yang menunggu. Kasir baru mendaftar dari halaman masuk dengan kode usaha ini.</Typography>}
+              {people && !people.pending.length && <Typography sx={{ p: 2, color: 'text.secondary' }}>Tidak ada pendaftaran yang menunggu. Kasir atau kurir baru mendaftar dari halaman masuk dengan kode usaha ini.</Typography>}
               <Box component="ul" sx={list}>
                 {people?.pending.map(person => (
-                  <Person key={person.user_id} name={person.display_name || 'Pengguna baru'} email={person.email} detail={`Mendaftar ${formatDate(person.created_at)}`}>
-                    <Stack direction="row" sx={{ gap: 1, flex: 'none' }}>
-                      <Button variant="contained" loading={busyId === person.user_id} aria-label={`Setujui ${person.display_name || person.email}`} onClick={() => run(person.user_id, () => backend.approveUser(business.id, person.user_id), 'Pendaftaran disetujui sebagai kasir.')}>Setujui</Button>
-                      <Button color="error" disabled={busyId === person.user_id} aria-label={`Tolak ${person.display_name || person.email}`} onClick={() => setRejecting(person)}>Tolak</Button>
-                    </Stack>
-                  </Person>
+                  <Applicant
+                    key={person.user_id} person={person} busy={busyId === person.user_id} onReject={() => setRejecting(person)}
+                    onApprove={role => run(person.user_id, () => backend.approveUser(business.id, person.user_id, role), `Pendaftaran disetujui sebagai ${ROLES[role].toLowerCase()}.`)}
+                  />
                 ))}
               </Box>
             </Panel>
@@ -124,7 +139,7 @@ export default function Users() {
                         select label="Peran" value={person.role} fullWidth={false} sx={{ width: 140, flex: 'none' }} disabled={busyId === person.user_id}
                         onChange={event => run(person.user_id, () => backend.setMemberRole(business.id, person.user_id, event.target.value), `Peran ${name} diperbarui.`)}
                       >
-                        <MenuItem value="admin">Admin</MenuItem><MenuItem value="cashier">Kasir</MenuItem>
+                        {roleOptions(Object.keys(ROLES))}
                       </TextField>
                     </Person>
                   );

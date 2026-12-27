@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { fromRecord } from '../lib/delivery.js';
+import { fromRecord, readPosition } from '../lib/delivery.js';
 
 const SUPABASE_URL = 'https://mqrgpryihdfdiogusatb.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_3r-pwFWiRl3OTkt_8W2SkQ_3zhQZB7g';
@@ -80,9 +80,15 @@ async function createBusiness(name) {
   return result(await client.rpc('create_business', { p_name: name }));
 }
 
-async function loadBusiness(businessId) {
+async function loadBusiness(businessId, role) {
+  const name = client.from('businesses').select('id, name').eq('id', businessId).single();
+  // The database keeps settings, catalogue, and sales from couriers.
+  if (role === 'courier') {
+    const business = result(await name);
+    return { business, data: { settings: { name: business.name, deliveries: true }, items: [], sales: [], expenses: [] } };
+  }
   const results = await Promise.all([
-    client.from('businesses').select('id, name').eq('id', businessId).single(),
+    name,
     client.from('business_settings').select('tax_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind, shop_latitude, shop_longitude').eq('business_id', businessId).single(),
     client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
     loadSales(businessId),
@@ -249,6 +255,28 @@ async function checkout(businessId, lines, discount, method, received, delivery)
 async function listDeliveries(businessId, range) {
   const rows = result(await client.rpc('list_deliveries', { p_business_id: businessId, p_from: range?.from ?? null, p_to: range?.to ?? null }));
   return (rows || []).map(fromRecord);
+}
+
+/** What can change without the user doing anything, by delivery id. Null when the database cannot tell yet. */
+async function checkDeliveries(businessId) {
+  const reply = await client.rpc('check_deliveries', { p_business_id: businessId });
+  if (reply.error?.code === 'PGRST202') return null;
+  return new Map(result(reply).map(row => [row.id, { version: row.version, liveUrl: row.live_location_url || '', position: readPosition(row.position) }]));
+}
+
+/** False when this user has nothing on the way any more. */
+async function reportPosition(businessId, point) {
+  return result(await client.rpc('report_courier_position', {
+    p_business_id: businessId, p_latitude: point.lat, p_longitude: point.lng, p_accuracy: point.accuracy
+  }));
+}
+
+async function stopSharingPosition(businessId) {
+  return result(await client.rpc('stop_sharing_position', { p_business_id: businessId }));
+}
+
+async function setLiveLocation(deliveryId, url) {
+  return result(await client.rpc('set_live_location', { p_delivery_id: deliveryId, p_url: url }));
 }
 
 async function listDeliveryPeople(businessId) {
@@ -474,7 +502,7 @@ async function saveAccountCodes(businessId, codes) {
 export const data = {
   listBusinesses, createBusiness, loadBusiness, saveItem,
   setItemActive, deleteItem, checkout, cancelSale, addExpense, saveSettings,
-  listDeliveries, listDeliveryPeople, updateDelivery, assignDelivery, setDeliveryStatus,
+  listDeliveries, checkDeliveries, reportPosition, stopSharingPosition, setLiveLocation, listDeliveryPeople, updateDelivery, assignDelivery, setDeliveryStatus,
   loadBooks, saveOpening, updateOpening, recordPurchase, cancelPurchase, recordEntry, cancelEntry,
   loadLedger, getReport, getCash, lockPeriod, unlockPeriod, listAccounts, saveAccountCodes
 };

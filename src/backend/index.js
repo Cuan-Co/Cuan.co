@@ -38,8 +38,8 @@ export const backend = {
   getRegistrationCode: async businessId =>
     unwrap(await client.rpc('admin_get_registration_code', { p_business_id: businessId })),
 
-  loadBusiness: async businessId => {
-    const loaded = await data.loadBusiness(businessId);
+  loadBusiness: async (businessId, role) => {
+    const loaded = await data.loadBusiness(businessId, role);
     await attachPhotoUrls(loaded.data.items);
     return loaded;
   },
@@ -54,8 +54,9 @@ export const backend = {
     unwrap(await client.rpc('admin_list_pending_registrations', { p_business_id: businessId })) || [],
   listMembers: async businessId =>
     unwrap(await client.rpc('admin_list_business_users', { p_business_id: businessId })) || [],
-  approveUser: async (businessId, userId) =>
-    unwrap(await client.rpc('approve_registration', { p_business_id: businessId, p_user_id: userId })),
+  // Leaving out the default role keeps this working before migration 202612270003 has run.
+  approveUser: async (businessId, userId, role) =>
+    unwrap(await client.rpc('approve_registration', { p_business_id: businessId, p_user_id: userId, ...(role !== 'cashier' && { p_role: role }) })),
   rejectUser: async userId =>
     unwrap(await client.rpc('reject_registration', { p_user_id: userId })),
   setMemberRole: async (businessId, userId, role) =>

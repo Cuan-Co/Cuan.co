@@ -1,5 +1,6 @@
 // In-memory stand-in for Supabase, used only by `npm run dev:mock`. Reloading the page resets it.
-// Sign in with admin@example.test, kasir@example.test, or baru@example.test and any password.
+// Sign in with admin@example.test, kasir@example.test, kurir@example.test, or baru@example.test and any password.
+// The sample courier moves towards the destination until you sign in as the courier and share a real position.
 // New signups use business code 4F7A2C9E.
 // The opening balance of the sample business is empty; ?books starts with one from the beginning of last month.
 // ?old hides deliveries, like a database without their migration.
@@ -16,6 +17,7 @@ const id = () => crypto.randomUUID();
 const USERS = {
   'admin@example.test': { id: 'u-admin', email: 'admin@example.test', user_metadata: { full_name: 'Admin Contoh' } },
   'kasir@example.test': { id: 'u-kasir', email: 'kasir@example.test', user_metadata: { full_name: 'Kasir Contoh' } },
+  'kurir@example.test': { id: 'u-kurir', email: 'kurir@example.test', user_metadata: { full_name: 'Kurir Contoh' } },
   'baru@example.test': { id: 'u-baru', email: 'baru@example.test', user_metadata: { full_name: 'Pendaftar Contoh' } }
 };
 const item = (n, name, type, category, unit, price, cost, stock, min) => ({ id: `p${n}`, code: `${type === 'Jasa' ? 'JSA' : 'BRG'}-${String(n).padStart(3, '0')}`, name, type, category, unit, price, cost, track: stock != null, stock: stock ?? 0, min: min ?? 0, active: true, imagePath: '', imageUrl: '' });
@@ -59,9 +61,19 @@ deliver(sell([{ id: 'p1', qty: 2 }, { id: 'p2', qty: 1 }], 'Tunai', 0, 200000, m
 deliver(sell([{ id: 'p6', qty: 3 }], 'QRIS', 0, null, minutesAgo(70), 'u-admin'), customer(2, 'Jl. Contoh Gang 4 No. 8', { note: 'Telepon dulu sebelum sampai' }), { status: 'on_the_way', statusAt: minutesAgo(20), courierId: 'u-kasir', courierName: 'Kasir Contoh' });
 deliver(sell([], 'Tunai', 0, 20000, minutesAgo(180), 'u-admin', 15000), customer(3, 'Jl. Contoh Timur No. 3', { contents: '1 dus dokumen', map_url: 'https://maps.app.goo.gl/contoh' }), { status: 'failed', statusAt: minutesAgo(40), courierId: 'u-admin', courierName: 'Admin Contoh', reason: 'Penerima tidak ada' });
 deliver(sell([{ id: 'p5', qty: 6 }], 'Tunai', 0, 100000, minutesAgo(300), 'u-kasir', 8000), customer(4, 'Jl. Contoh Selatan No. 1'), { status: 'delivered', statusAt: minutesAgo(240), courierId: 'u-kasir', courierName: 'Kasir Contoh', receivedBy: 'Satpam' });
+deliver(sell([{ id: 'p8', qty: 4 }], 'QRIS', 0, null, minutesAgo(50), 'u-kasir', 12000), customer(5, 'Jl. Contoh Barat No. 21', { latitude: -6.1754, longitude: 106.8272 }), { status: 'on_the_way', statusAt: minutesAgo(12), courierId: 'u-kurir', courierName: 'Kurir Contoh' });
+deliver(sell([{ id: 'p3', qty: 10 }], 'QRIS', 0, null, minutesAgo(30), 'u-admin', 9000), customer(6, 'Jl. Contoh Utara No. 7', { latitude: -6.1689, longitude: 106.8306 }), { courierId: 'u-kurir', courierName: 'Kurir Contoh' });
+const opened = Date.now();
+const along = (from, to) => from + (to - from) * Math.min(1, 0.2 + (Date.now() - opened) / 600000);
+const positions = {
+  'u-kasir': { lat: -6.2101, lng: 106.8301, accuracy: 18, at: Date.now() - 8 * 60000 },
+  'u-kurir': { get lat() { return along(-6.2146, -6.1754); }, get lng() { return along(106.8451, 106.8272); }, accuracy: 12, get at() { return Date.now() - 4000; } }
+};
+const onTheWay = userId => deliveries.some(entry => entry.status === 'on_the_way' && entry.courierId === userId);
+const withPosition = entry => ({ ...entry, position: (entry.status === 'on_the_way' && positions[entry.courierId]) || null });
 let expenses = [{ id: id(), date: ago(0, 7), category: 'Operasional', description: 'Kantong plastik', amount: 25000, method: 'Tunai' }, { id: id(), date: ago(3), category: 'Listrik', description: 'Token listrik', amount: 100000, method: 'Non-tunai' }];
 let pending = [{ user_id: 'u-baru', display_name: 'Pendaftar Contoh', email: 'baru@example.test', created_at: ago(1) }];
-let members = [{ user_id: 'u-admin', display_name: 'Admin Contoh', email: 'admin@example.test', role: 'admin', joined_at: ago(90) }, { user_id: 'u-kasir', display_name: 'Kasir Contoh', email: 'kasir@example.test', role: 'cashier', joined_at: ago(60) }];
+let members = [{ user_id: 'u-admin', display_name: 'Admin Contoh', email: 'admin@example.test', role: 'admin', joined_at: ago(90) }, { user_id: 'u-kasir', display_name: 'Kasir Contoh', email: 'kasir@example.test', role: 'cashier', joined_at: ago(60) }, { user_id: 'u-kurir', display_name: 'Kurir Contoh', email: 'kurir@example.test', role: 'courier', joined_at: ago(30) }];
 
 const CODE = '4F7A2C9E';
 const isCode = value => value.replace(/[^0-9a-z]/gi, '').toUpperCase() === CODE;
@@ -75,8 +87,16 @@ const refuse = message => { throw new Error(message); };
 const changeDelivery = ({ id: deliveryId, version }, change) => {
   const row = deliveries.find(entry => entry.id === deliveryId);
   if (row.version !== version) refuse('Status sudah berubah. Muat ulang untuk melihat yang terbaru.');
+  const { courierId } = row;
   Object.assign(row, change, { version: version + 1 });
+  if (row.status !== 'on_the_way' || row.courierId !== courierId) row.liveUrl = '';
+  if (!onTheWay(courierId)) delete positions[courierId];
 };
+const roleOf = userId => members.find(member => member.user_id === userId)?.role;
+const visibleDeliveries = () => deliveries.filter(entry => {
+  const role = roleOf(session.user.id);
+  return role === 'admin' || entry.courierId === session.user.id || (role === 'cashier' && entry.createdBy === session.user.id);
+}).map(withPosition);
 const recordNumber = prefix => `${prefix}-CONTOH-${String(++serial).padStart(3, '0')}`;
 // `movements` and `changes` are stock corrections and value changes, for the report only.
 const books = { opening: null, purchases: [], entries: [], assets: [], movements: [], changes: [], locks: [] };
@@ -137,7 +157,9 @@ const methods = {
   getRegistrationCode: () => CODE,
   listBusinesses: userId => members.filter(member => member.user_id === userId).map(member => ({ id: 'b1', name: settings.name, role: member.role })),
   createBusiness: () => id(),
-  loadBusiness: businessId => clone({
+  loadBusiness: (businessId, role) => clone(role === 'courier' ? {
+    business: { id: businessId, name: settings.name }, data: { settings: { name: settings.name, deliveries: true }, items: [], sales: [], expenses: [] }
+  } : {
     business: { id: businessId, name: settings.name },
     data: {
       settings, expenses, sales: session.user.id === 'u-admin' ? sales : sales.filter(sale => sale.createdBy === session.user.id),
@@ -184,13 +206,21 @@ const methods = {
     Object.assign(sale, { status: 'Dibatalkan', reason, cancelledAt: new Date().toISOString(), returnedOn: locked ? today() : '' });
   },
   listDeliveries: (_businessId, range) => {
-    const own = deliveries.filter(entry => session.user.id === 'u-admin' || [entry.createdBy, entry.courierId].includes(session.user.id));
+    const own = visibleDeliveries();
     if (query.has('empty')) return [];
     return clone(range
       ? own.filter(entry => isFinished(entry) && keyDate(entry.statusAt) >= range.from && keyDate(entry.statusAt) <= range.to).sort((a, b) => b.statusAt.localeCompare(a.statusAt))
       : own.filter(entry => !isFinished(entry)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
   },
-  listDeliveryPeople: () => members.map(member => ({ id: member.user_id, name: member.display_name, role: member.role })),
+  checkDeliveries: () => new Map((query.has('empty') ? [] : visibleDeliveries()).filter(entry => !isFinished(entry)).map(entry => [entry.id, clone({ version: entry.version, liveUrl: entry.liveUrl, position: entry.position })])),
+  reportPosition: (_businessId, point) => {
+    if (!onTheWay(session.user.id)) return false;
+    positions[session.user.id] = { ...point, at: Date.now() };
+    return true;
+  },
+  stopSharingPosition: () => { delete positions[session.user.id]; },
+  setLiveLocation: (deliveryId, url) => { deliveries.find(entry => entry.id === deliveryId).liveUrl = url; },
+  listDeliveryPeople: () => [...members].sort((a, b) => (b.role === 'courier') - (a.role === 'courier')).map(member => ({ id: member.user_id, name: member.display_name, role: member.role })),
   updateDelivery: (delivery, record) => {
     const { recipient, phone, address, landmark, note, contents, place } = fromRecord(record);
     changeDelivery(delivery, { recipient, phone, address, landmark, note, contents, place });
@@ -231,9 +261,10 @@ const methods = {
   cancelEntry: (entryId, reason) => { const row = books.entries.find(entry => entry.id === entryId); cancelRow(row, reason); row.reversedOn = row.date <= lockedThrough() ? today() : null; },
   listPending: () => clone(pending),
   listMembers: () => clone(members),
-  approveUser: (_businessId, userId) => { const person = pending.find(entry => entry.user_id === userId); pending = pending.filter(entry => entry !== person); members = [...members, { ...person, role: 'cashier', joined_at: new Date().toISOString() }]; },
+  approveUser: (_businessId, userId, role) => { const person = pending.find(entry => entry.user_id === userId); pending = pending.filter(entry => entry !== person); members = [...members, { ...person, role, joined_at: new Date().toISOString() }]; },
   rejectUser: userId => { pending = pending.filter(entry => entry.user_id !== userId); },
   setMemberRole: (_businessId, userId, role) => {
+    if (onTheWay(userId) && role !== roleOf(userId)) throw Object.assign(new Error('delivering'), { code: '55006' });
     if (role !== 'admin' && members.filter(member => member.role === 'admin' && member.user_id !== userId).length === 0) throw Object.assign(new Error('last admin'), { code: '23514' });
     members = members.map(member => (member.user_id === userId ? { ...member, role } : member));
   }

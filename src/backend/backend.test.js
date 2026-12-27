@@ -158,3 +158,30 @@ it('reads the opening and the last lock, and asks for a report without rows', as
   await backend.getReport('b1', '2026-11-01', '2026-11-30', false);
   expect(requests.at(-1).body).toEqual({ p_business_id: 'b1', p_from: '2026-11-01', p_to: '2026-11-30', p_rows: false });
 });
+
+it('opens the app for a courier without asking for prices, sales, or settings', async () => {
+  routes['GET /rest/v1/businesses'] = { body: { id: 'b1', name: 'Toko' } };
+  expect(await backend.loadBusiness('b1', 'courier')).toEqual({
+    business: { id: 'b1', name: 'Toko' }, data: { settings: { name: 'Toko', deliveries: true }, items: [], sales: [], expenses: [] }
+  });
+  expect(requests.map(request => request.path)).toEqual(['/rest/v1/businesses']);
+});
+
+it('sends a position and reads what changed, and copes with a database that has no positions yet', async () => {
+  routes = {
+    'POST /rest/v1/rpc/report_courier_position': { body: true },
+    'POST /rest/v1/rpc/check_deliveries': { body: [{ id: 'd1', version: 4, live_location_url: null, position: { latitude: -6.2, longitude: 106.8, accuracy: 9, age: 3 } }] }
+  };
+  expect(await backend.reportPosition('b1', { lat: -6.2, lng: 106.8, accuracy: 9 })).toBe(true);
+  expect(requests[0].body).toEqual({ p_business_id: 'b1', p_latitude: -6.2, p_longitude: 106.8, p_accuracy: 9 });
+  expect((await backend.checkDeliveries('b1')).get('d1')).toMatchObject({ version: 4, liveUrl: '', position: { lat: -6.2, lng: 106.8, accuracy: 9 } });
+  routes['POST /rest/v1/rpc/check_deliveries'] = { status: 404, body: { code: 'PGRST202', message: 'not found' } };
+  expect(await backend.checkDeliveries('b1')).toBeNull();
+});
+
+it('names the role only when approving a courier, so a cashier can be approved on the old database', async () => {
+  routes['POST /rest/v1/rpc/approve_registration'] = { body: 'u1' };
+  await backend.approveUser('b1', 'u1', 'cashier');
+  await backend.approveUser('b1', 'u1', 'courier');
+  expect(requests.map(request => request.body)).toEqual([{ p_business_id: 'b1', p_user_id: 'u1' }, { p_business_id: 'b1', p_user_id: 'u1', p_role: 'courier' }]);
+});

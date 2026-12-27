@@ -30,6 +30,7 @@ const ADMIN_ERRORS = {
   42501: 'Sesi admin tidak lagi aktif. Masuk kembali sebagai admin lalu coba lagi.',
   P0002: 'Data pengguna sudah berubah. Muat ulang daftar untuk melihat status terbaru.',
   23505: 'Pengguna ini sudah terhubung ke usaha.',
-  23514: 'Usaha harus memiliki setidaknya satu admin.'
+  23514: 'Usaha harus memiliki setidaknya satu admin.',
+  55006: 'Orang ini sedang mengantar kiriman. Ubah perannya setelah pengantarannya selesai atau dipindahkan.'
 };
 export const adminErrorText = (error, fallback) => ADMIN_ERRORS[error?.code] || fallback;

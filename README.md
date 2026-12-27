@@ -9,10 +9,11 @@ Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend di
 - Admin dapat mengisi saldo awal neraca serta mencatat pembelian stok, modal, prive, utang, dan aset tetap.
 - Admin dapat menghapus barang atau jasa dari katalog. Item dengan riwayat stok diarsipkan agar riwayat stok dan pembatalan transaksi tetap berfungsi.
 - Pesanan yang diantar dari Kasir, dengan ongkir, titik tujuan, dan tombol rute ke Google Maps. Menu **Pengiriman** mencatat pengantar dan status, serta mencetak surat jalan.
+- Akun kurir yang hanya melihat tugas antarnya. Selama mengantar, kurir dapat membagikan posisinya kepada admin dan pembuat pengiriman.
 - Pembayaran tunai dan QRIS statis per usaha. Admin mengunggah gambar QRIS dari pengaturan; kasir memeriksa dana masuk sebelum mengonfirmasi transaksi.
-- Pendaftaran akun kasir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
-- Menu **Pengguna** untuk menyetujui pendaftar dan mengatur peran admin atau kasir.
-- Menu operasional selain kasir hanya tersedia untuk admin.
+- Pendaftaran akun kasir dan kurir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
+- Menu **Pengguna** untuk menyetujui pendaftar dan mengatur peran admin, kasir, atau kurir.
+- Kasir hanya melihat Kasir, Transaksi, dan Pengiriman. Kurir hanya melihat Pengiriman. Menu lain untuk admin.
 - Data transaksi dan stok disimpan di Supabase dengan Row Level Security.
 
 ## Menjalankan di komputer
@@ -27,7 +28,7 @@ npm test
 npm run build      # hasil build ada di folder dist/
 ```
 
-Pada mode contoh, masuk dengan `admin@example.test` atau `kasir@example.test` dan kata sandi apa saja (minimal 6 karakter).
+Pada mode contoh, masuk dengan `admin@example.test`, `kasir@example.test`, atau `kurir@example.test` dan kata sandi apa saja (minimal 6 karakter).
 
 Kode halaman ada di `src/pages`, akses data di `src/backend`, dan arah desain di [`DESIGN.md`](DESIGN.md).
 

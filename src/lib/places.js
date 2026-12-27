@@ -1,6 +1,7 @@
 const LATITUDE_LIMIT = 90;
 const LONGITUDE_LIMIT = 180;
 const URL_LIMIT = 2048; // Google Maps ignores longer links.
+const EARTH_RADIUS = 6371000;
 const PAIR = '(-?\\d{1,3}(?:\\.\\d+)?)\\s*,\\s*(-?\\d{1,3}(?:\\.\\d+)?)';
 
 const round = value => Math.round(value * 1e6) / 1e6;
@@ -17,6 +18,14 @@ function isMapsUrl(url) {
   if (url.host === 'maps.app.goo.gl' || url.host === 'maps.google.com') return true;
   if (url.host === 'goo.gl') return url.pathname.startsWith('/maps/');
   return /^(www\.)?google\.com$/.test(url.host) && /^\/maps(\/|$)/.test(url.pathname);
+}
+
+/** The Google Maps link at the end of pasted text, or an empty string. Its share button puts the name of the place first. */
+export function mapsLink(input) {
+  try {
+    const url = new URL(/\S+$/.exec(input.trim())[0]);
+    return isMapsUrl(url) ? url.href : '';
+  } catch { return ''; }
 }
 
 function pointInUrl(url) {
@@ -45,13 +54,10 @@ export function readPlace(input) {
   if (!text) return null;
   const pair = new RegExp(`^\\(?\\s*${PAIR}\\s*\\)?$`).exec(text);
   if (pair) return pointFrom(pair[1], pair[2]) || { problem: 'Koordinat tidak valid. Tulis lintang dulu, lalu bujur.' };
-  // The share button of Google Maps puts the name of the place before the link.
-  const link = /\S+:\S+$/.exec(text)?.[0];
-  if (!link) return { problem: 'Tempel tautan Google Maps atau koordinat, misalnya -6.2, 106.816666.' };
-  let url;
-  try { url = new URL(link); } catch { url = null; }
-  if (!url || !isMapsUrl(url)) return { problem: 'Tempel tautan dari Google Maps.' };
-  return pointInUrl(url) || { url: url.href };
+  if (!/\S+:\S+$/.test(text)) return { problem: 'Tempel tautan Google Maps atau koordinat, misalnya -6.2, 106.816666.' };
+  const url = mapsLink(text);
+  if (!url) return { problem: 'Tempel tautan dari Google Maps.' };
+  return pointInUrl(new URL(url)) || { url };
 }
 
 /** `needsPoint` refuses a link without coordinates, for places that are stored as a point only. */
@@ -78,6 +84,14 @@ export function routeUrl(place, address) {
   return link(letters.join(''));
 }
 
+/** Metres between two points in a straight line. */
+export function distance(from, to) {
+  const radians = degrees => degrees * Math.PI / 180;
+  const a = Math.sin(radians(to.lat - from.lat) / 2) ** 2
+    + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.sin(radians(to.lng - from.lng) / 2) ** 2;
+  return 2 * EARTH_RADIUS * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 export const phoneDigits = phone => phone.replace(/[^\d+]/g, '');
 /** WhatsApp wants the country code without a plus sign. */
 export function whatsappUrl(phone) {
@@ -91,7 +105,7 @@ const GPS_ERRORS = {
   2: 'Posisi belum ditemukan. Coba di tempat terbuka.',
   3: 'Posisi belum ditemukan. Coba di tempat terbuka.'
 };
-/** Where this device is now, as { lat, lng, accuracy } with the accuracy in metres. */
+/** Where this device is now, as { lat, lng, accuracy } with the accuracy in metres. Error code 1 means permission was refused. */
 export function currentPoint(limit = 15000) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error('Browser ini tidak mendukung lokasi.')); return; }
@@ -99,7 +113,7 @@ export function currentPoint(limit = 15000) {
     const timer = setTimeout(() => reject(new Error(GPS_ERRORS[3])), limit + 15000);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => { clearTimeout(timer); resolve({ ...pointFrom(coords.latitude, coords.longitude), accuracy: Math.round(coords.accuracy) }); },
-      error => { clearTimeout(timer); reject(new Error(GPS_ERRORS[error.code] || GPS_ERRORS[2])); },
+      error => { clearTimeout(timer); reject(Object.assign(new Error(GPS_ERRORS[error.code] || GPS_ERRORS[2]), { code: error.code })); },
       { enableHighAccuracy: true, timeout: limit, maximumAge: 0 }
     );
   });

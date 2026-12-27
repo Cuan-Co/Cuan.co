@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { mapUrl, placeProblem, readPlace, routeUrl, whatsappUrl } from './places.js';
-import { elapsed, EMPTY_DELIVERY, formProblems, fromRecord, toForm, toRecord } from './delivery.js';
+import { distance, mapsLink, mapUrl, placeProblem, readPlace, routeUrl, whatsappUrl } from './places.js';
+import { elapsed, EMPTY_DELIVERY, formProblems, fromRecord, positionText, readPosition, toForm, toRecord } from './delivery.js';
+import { allowedRoutes } from './routes.js';
 
 const jakarta = { lat: -6.2, lng: 106.816666 };
 
@@ -67,5 +68,43 @@ describe('delivery form', () => {
   it('survives a round trip through the database shape', () => {
     const full = { ...form, recipient: 'Budi', phone: '081234567890', place: '-6.2, 106.816666', landmark: 'Pagar hijau', note: 'Telepon dulu', contents: 'Dokumen', fee: '' };
     expect(toForm(fromRecord(toRecord(full)))).toEqual(full);
+  });
+});
+
+describe('courier position', () => {
+  const now = Date.parse('2026-12-27T05:00:00Z');
+  const at = minutes => ({ ...jakarta, accuracy: 12, at: now - minutes * 60000 });
+  it('measures a straight line', () => {
+    expect(distance(jakarta, jakarta)).toBe(0);
+    expect(distance({ lat: 0, lng: 0 }, { lat: 0, lng: 1 })).toBeCloseTo(111195, -1);
+  });
+  it('FR-33: never calls a position older than 2 minutes the current one', () => {
+    expect(positionText(at(0.5), null, now)).toEqual({ title: 'Posisi pengantar, baru saja', detail: '' });
+    expect(positionText(at(2), null, now).title).toBe('Posisi pengantar, 2 menit lalu');
+    expect(positionText(at(2.1), null, now).title).toBe('Posisi terakhir, 2 menit lalu');
+    expect(positionText(at(8), null, now).title).toBe('Posisi terakhir, 8 menit lalu');
+  });
+  it('tells the distance to a known point, and when the position is rough', () => {
+    expect(positionText(at(0), { lat: -6.2, lng: 106.846 }, now).detail).toBe('3,2 km dari tujuan, garis lurus.');
+    expect(positionText({ ...at(0), accuracy: 900 }, { lat: -6.2, lng: 106.8203 }, now).detail).toBe('400 m dari tujuan, garis lurus. Akurasi hanya sekitar 900 m.');
+    expect(positionText(at(0), { url: 'https://maps.app.goo.gl/x' }, now).detail).toBe('');
+  });
+  it('keeps "not shared" apart from a database without positions', () => {
+    expect(readPosition(null)).toBeNull();
+    expect(fromRecord({}).position).toBeUndefined();
+    const { at: read, ...point } = readPosition({ latitude: '-6.2', longitude: '106.8', accuracy: 5, age: 90 });
+    expect(point).toEqual({ lat: -6.2, lng: 106.8, accuracy: 5 });
+    expect(Math.abs(Date.now() - 90000 - read)).toBeLessThan(1000);
+  });
+  it.each([
+    ['https://maps.app.goo.gl/AbC', 'https://maps.app.goo.gl/AbC'], [' Lokasi saya\nhttps://maps.app.goo.gl/AbC?g_st=ac ', 'https://maps.app.goo.gl/AbC?g_st=ac'],
+    ['https://example.test/maps', ''], ['http://maps.app.goo.gl/x', ''], ['javascript:alert(1)', ''], ['-6.2, 106.8', ''], ['', '']
+  ])('reads the sharing link in %j as %j', (text, url) => expect(mapsLink(text)).toBe(url));
+  it('FR-39: gives couriers the deliveries only', () => {
+    const pages = (role, deliveries = true) => allowedRoutes(role, { deliveries }).map(route => route.id);
+    expect(pages('courier')).toEqual(['pengiriman']);
+    expect(pages('cashier')).toEqual(['kasir', 'transaksi', 'pengiriman']);
+    expect(pages('cashier', false)).toEqual(['kasir', 'transaksi']);
+    expect(pages('admin')).toHaveLength(9);
   });
 });

@@ -23,7 +23,8 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 17. Jalankan `migrations/202612250002_financial_report.sql`.
 18. Jalankan `migrations/202612270001_remove_discount_cap.sql`.
 19. Jalankan `migrations/202612270002_delivery_orders.sql`.
-20. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+20. Jalankan `migrations/202612270003_courier_role.sql`.
+21. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Langkah di atas hanya untuk proyek baru yang masih kosong. Pada proyek yang sudah dipakai, jangan menjalankan ulang migrasi lama. Jalankan hanya file migrasi yang belum pernah diterapkan.
 
@@ -37,13 +38,15 @@ Jalankan `202612270001_remove_discount_cap.sql` sebelum menerbitkan frontend yan
 
 Jalankan `202612270002_delivery_orders.sql` setelah semua migrasi di atas dan sebelum menerbitkan frontend yang memiliki menu Pengiriman. File ini menambah tabel dan fungsi pengiriman, titik lokasi usaha, serta penanda baris ongkir, tanpa mengubah transaksi, stok, atau laporan yang ada. Tanpa migrasi ini, pilihan Diantar dan menu Pengiriman tidak muncul, dan kasir tetap berjalan.
 
+Jalankan `202612270003_courier_role.sql` setelah migrasi pengiriman dan sebelum menerbitkan frontend yang memiliki peran Kurir. File ini menambah peran `courier` dan posisi kurir, serta mempersempit akses baca pengaturan dan katalog menjadi admin dan kasir. Frontend lama tetap berjalan setelahnya, tetapi jangan membuat akun kurir sebelum frontend baru terbit, karena frontend lama memperlakukannya sebagai kasir.
+
 Langkah lengkapnya, dari pemeriksaan dan cadangan sampai verifikasi, ada di [deploy/README.md](deploy/README.md).
 
 ## Pendaftaran dan akses
 
-Pengguna mendaftar dengan nama, kode usaha, email, dan kata sandi. Setiap usaha memiliki kode sendiri. Admin melihatnya di menu **Pengguna** dan membagikannya kepada calon kasir. Pendaftaran hanya terlihat oleh admin usaha pemilik kode. Jika kodenya salah, pengguna diminta mengisinya lagi setelah masuk. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier`.
+Pengguna mendaftar dengan nama, kode usaha, email, dan kata sandi. Setiap usaha memiliki kode sendiri. Admin melihatnya di menu **Pengguna** dan membagikannya kepada calon kasir atau kurir. Pendaftaran hanya terlihat oleh admin usaha pemilik kode. Jika kodenya salah, pengguna diminta mengisinya lagi setelah masuk. Akun baru dicatat sebagai pendaftaran yang menunggu tinjauan admin. Setelah masuk, pengguna melihat status pendaftarannya. Admin membuka menu **Pengguna** untuk menyetujui atau menolak pendaftaran. Persetujuan menghubungkan pengguna ke usaha aktif dengan peran `cashier` atau `courier`, sesuai pilihan admin.
 
-Daftar pengguna pada menu itu juga dapat mengubah peran antara `admin` dan `cashier`. Kasir melihat menu Kasir, Transaksi, dan Pengiriman; halaman transaksi hanya menampilkan transaksi dan rincian yang dibuat akun tersebut, serta menyediakan struk untuk dibuka dan dicetak ulang. Pengelolaan katalog, riwayat transaksi keseluruhan, biaya, laporan, pengaturan, dan pengguna hanya tersedia bagi admin. Kebijakan Row Level Security menjaga pembatasan akses transaksi tersebut.
+Daftar pengguna pada menu itu juga dapat mengubah peran antara `admin`, `cashier`, dan `courier`. Peran tidak dapat diubah selama orangnya sedang mengantar. Kurir hanya melihat menu Pengiriman, berisi kiriman yang ditugaskan kepadanya, tanpa harga. Kasir melihat menu Kasir, Transaksi, dan Pengiriman; halaman transaksi hanya menampilkan transaksi dan rincian yang dibuat akun tersebut, serta menyediakan struk untuk dibuka dan dicetak ulang. Pengelolaan katalog, riwayat transaksi keseluruhan, biaya, laporan, pengaturan, dan pengguna hanya tersedia bagi admin. Kebijakan Row Level Security menjaga pembatasan akses transaksi tersebut.
 
 Hanya admin yang dapat membuat usaha dari aplikasi, jadi admin dan usaha pertama pada proyek baru dibuat lewat **SQL Editor**. Daftarkan dulu akun admin di aplikasi, lalu ganti email dan nama usaha di bawah ini dan jalankan satu kali:
 
@@ -80,10 +83,11 @@ Pemilik usaha otomatis menjadi anggota `admin`. Admin tersebut dapat membuat usa
 - `financial_entries`, `fixed_assets`: modal, prive, utang, pinjaman, pindah dana, dan aset tetap.
 - `inventory_value_changes`: perubahan nilai persediaan tanpa perubahan jumlah.
 - `delivery_orders`, `delivery_events`: pengiriman beserta penerima dan tujuannya, dan riwayat statusnya.
+- `courier_positions`: posisi terakhir setiap pengantar. Barisnya dihapus saat kiriman terakhir yang diantarnya berakhir.
 
 Tabel saldo awal, pembelian, dana, aset, dan nilai persediaan hanya dapat dibaca admin, dan hanya ditulis lewat fungsi database: `activate_financial_report`, `update_financial_opening`, `record_stock_purchase`, `cancel_stock_purchase`, `record_financial_entry`, dan `cancel_financial_entry`.
 
-Tabel pengiriman tidak dapat dibaca langsung karena memuat alamat pelanggan. Aplikasi memakai `list_deliveries`, `list_delivery_people`, `update_delivery_order`, `assign_delivery`, dan `set_delivery_status`, yang memeriksa siapa pemanggilnya. Kasir hanya mendapat pengiriman yang dibuatnya atau ditugaskan kepadanya. `checkout_delivery_sale` menyimpan pembayaran, ongkir, dan pengiriman dalam satu transaksi database. Saat transaksi dibatalkan, pengiriman yang belum berangkat ikut batal.
+Tabel pengiriman dan posisi tidak dapat dibaca langsung karena memuat alamat pelanggan dan lokasi kurir. Aplikasi memakai `list_deliveries`, `check_deliveries`, `list_delivery_people`, `update_delivery_order`, `assign_delivery`, `set_delivery_status`, `report_courier_position`, `stop_sharing_position`, dan `set_live_location`, yang memeriksa siapa pemanggilnya. Kasir hanya mendapat pengiriman yang dibuatnya atau ditugaskan kepadanya, dan kurir hanya yang ditugaskan kepadanya. `checkout_delivery_sale` menyimpan pembayaran, ongkir, dan pengiriman dalam satu transaksi database. Saat transaksi dibatalkan, pengiriman yang belum berangkat ikut batal.
 
 `checkout_sale` menghitung nilai dari harga dan pajak di database dalam rupiah bulat, memeriksa stok, lalu menyimpan transaksi dan pergerakan stok dalam satu transaksi database. `cancel_sale` memerlukan peran admin, alasan pembatalan, dan mengembalikan stok secara atomik. Fungsi admin mengelola pendaftaran dan peran pengguna.
 

@@ -4,9 +4,9 @@
 | --- | --- |
 | Produk | Cuan.Co POS |
 | Author | Ayu Damayanti |
-| Versi | 0.4 |
+| Versi | 0.5 |
 | Tanggal | 27 Desember 2026 |
-| Status | Tahap 1 terbit pada 27 Desember 2026. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
+| Status | Tahap 1 terbit pada 27 Desember 2026. Tahap 2 selesai dibangun, belum diterapkan ke database toko dan belum terbit. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
 
 ## 1. Tujuan
 
@@ -245,6 +245,8 @@ Nama di bawah ini berupa usulan. Semua tabel baru memiliki `business_id` dan Row
 | `set_delivery_status` | Bagian 6, FR-26, FR-29 |
 | `list_deliveries` | Isi halaman sesuai akses pada bagian 4, tanpa harga untuk kurir |
 | `report_courier_position`, `stop_sharing_position` | FR-31, FR-35, FR-36 |
+| `check_deliveries` | Posisi dan versi DO aktif untuk pemeriksaan berkala (FR-32, FR-40, NFR-06) |
+| `set_live_location` | FR-34 |
 | `create_location_link`, `submit_customer_location` | FR-16, FR-17 |
 | `cancel_sale` | Tidak diubah. SR-02 dijalankan oleh trigger pada tabel `sales`. |
 | `approve_registration`, `set_business_member_role` | Terima peran `courier` (FR-38, FR-41) |
@@ -267,7 +269,7 @@ Hal di kode yang ada dan harus ikut diubah:
 | NFR-03 | Posisi yang lebih tua dari 12 jam tidak pernah ditampilkan, misalnya saat HP kurir mati sebelum DO ditutup. |
 | NFR-04 | Token tautan pelanggan memiliki sedikitnya 128 bit acak. Database hanya menyimpan hash-nya, dan percobaan token dibatasi. |
 | NFR-05 | Data pelanggan dipakai untuk pengiriman saja. Admin dapat menghapus nama, telepon, alamat, dan titik dari DO yang sudah berakhir tanpa mengubah transaksinya. |
-| NFR-06 | Target: posisi baru terlihat oleh admin dalam 5 detik pada koneksi normal. Jika sambungan langsung terputus, halaman memeriksa ulang setiap 30 detik. |
+| NFR-06 | Target: posisi baru terlihat oleh admin dalam 5 detik pada koneksi normal. Halaman yang terbuka memeriksa setiap 5 detik selama ada DO yang diantar, dan setiap 30 detik di luar itu. |
 | NFR-07 | Berbagi posisi selama 1 jam diukur pemakaian baterainya pada satu HP Android sebelum rilis. Hasilnya dicatat di dokumen ini. |
 | NFR-08 | `npm run dev:mock` mendukung setiap fungsi baru, termasuk kurir contoh dengan posisi yang bergerak. |
 | NFR-09 | Migrasi tidak mengubah transaksi, stok, atau laporan yang sudah ada. |
@@ -301,7 +303,7 @@ Hal di kode yang ada dan harus ikut diubah:
 | Tahap | Isi | Manfaat walau berdiri sendiri |
 | --- | --- | --- |
 | 1 (selesai dibangun) | DO, ongkir, titik lokasi, tombol Maps, status, surat jalan. Pengantar masih admin atau kasir. | Pesanan antar tercatat dan rutenya langsung terbuka |
-| 2 | Peran kurir dan posisi kurir (5.5, 5.6) | Kurir punya akunnya sendiri dan posisinya terlihat |
+| 2 (selesai dibangun) | Peran kurir dan posisi kurir (5.5, 5.6) | Kurir punya akunnya sendiri dan posisinya terlihat |
 | 3 | Tautan lokasi pelanggan (FR-16, FR-17), penghapusan data penerima (NFR-05), dan persyaratan S lainnya | Titik tujuan datang langsung dari pelanggan |
 
 Migrasi setiap tahap harus diterapkan ke database sebelum frontend pasangannya diterbitkan.
@@ -315,8 +317,19 @@ Hasil uji tahap 1 pada 27 Desember 2026:
 | AT-10 | Lolos untuk perubahan dari tampilan lama. Belum dicoba dengan dua HP. |
 | AT-17 | Lolos pada tampilan cetak. Belum dicoba di printer. |
 | AT-18 | Lolos dengan data contoh dan tes backend |
-| AT-06 | Tujuan dan mode motor benar di Google Maps versi web. Belum dicoba di aplikasi Google Maps di HP. |
-| AT-08, AT-12 sampai AT-16 | Bagian tahap 2 dan 3 |
+| AT-06 | Lolos di HP pemilik dan di Google Maps versi web: tujuan benar dan mode motor terpilih. Jenis HP belum dicatat, jadi Android dan iPhone belum dipastikan keduanya. |
+| AT-15 | Bagian tahap 3 |
+
+Hasil uji tahap 2 pada 27 Desember 2026:
+
+| Uji | Hasil |
+| --- | --- |
+| AT-08 | Lolos di database uji |
+| AT-12 | Jeda dan umur posisi lolos tes otomatis dan data contoh. Belum dicoba di HP dengan Google Maps. |
+| AT-13, AT-14 | Lolos di database uji dan aplikasi dengan data contoh |
+| AT-16 | Pencabutan akses lolos di database uji. Belum dicoba dengan dua HP. |
+| AT-18 | Lolos dengan data contoh dan tes backend |
+| NFR-07 | Belum diukur. Perlu satu HP Android dan perjalanan 1 jam. |
 
 K1 dikonfirmasi pemilik pada 27 Desember 2026: tujuan pelanggan dan posisi kurir. Keputusan lain memakai usulan sampai pemilik mengonfirmasi atau menggantinya.
 
@@ -343,6 +356,6 @@ Diperiksa pada 27 Desember 2026. Ini bukan nasihat hukum.
 
 Yang masih perlu dipastikan:
 
-1. Dukungan `two-wheeler` di Indonesia, lewat AT-06.
+1. Mode motor di jenis HP yang belum dicoba, lewat AT-06. Di satu HP di Indonesia mode ini sudah berjalan.
 2. Teks resmi UU 27/2022. Isi pasal di atas dibaca dari pasal.id, yang bukan sumber resmi.
-3. Lama berlaku tautan berbagi lokasi Google Maps yang dipakai FR-34.
+3. Tautan berbagi lokasi Google Maps (FR-34) berlaku paling lama 24 jam menurut [bantuan Google](https://support.google.com/maps/answer/15437054). Salinan tautannya dari HP di Indonesia belum dicoba.
