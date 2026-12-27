@@ -32,7 +32,7 @@ it('loads a business and signs product photos', async () => {
   };
   const { business, data } = await backend.loadBusiness('b1');
   expect(business.name).toBe('Toko');
-  expect(data.settings).toMatchObject({ tax: 11, opening: 5000, deliveries: false, shopPlace: null });
+  expect(data.settings).toMatchObject({ tax: 11, opening: 5000, deliveries: false, shopPlace: null, customerLinks: false, deliveryFee: '' });
   expect(data.items[0]).toMatchObject({ type: 'Barang', price: 7500, stock: 3 });
   expect(data.items[0].imageUrl).toContain('/object/sign/x?token=t');
   expect(data.sales[0]).toMatchObject({ id: 'TRX-1', method: 'Tunai', status: 'Selesai' });
@@ -184,4 +184,53 @@ it('names the role only when approving a courier, so a cashier can be approved o
   await backend.approveUser('b1', 'u1', 'cashier');
   await backend.approveUser('b1', 'u1', 'courier');
   expect(requests.map(request => request.body)).toEqual([{ p_business_id: 'b1', p_user_id: 'u1' }, { p_business_id: 'b1', p_user_id: 'u1', p_role: 'courier' }]);
+});
+
+it('AT-18: opens the register on a database without the default fee, and does not send the fee there', async () => {
+  const count = { 'content-range': '*/0' };
+  let calls = 0;
+  routes = {
+    'GET /rest/v1/businesses': { body: { id: 'b1', name: 'Toko' } },
+    'GET /rest/v1/business_settings': {
+      get status() { calls += 1; return calls === 1 ? 400 : 200; },
+      get body() { return calls === 0 ? { code: '42703', message: 'column business_settings.default_delivery_fee does not exist' } : { tax_percent: '0', shop_latitude: '-6.2', shop_longitude: '106.8' }; }
+    },
+    'GET /rest/v1/catalog_items': { body: [] }, 'GET /rest/v1/sales': { headers: count, body: [] }, 'GET /rest/v1/expenses': { headers: count, body: [] },
+    'PATCH /rest/v1/businesses': { body: [] }, 'PATCH /rest/v1/business_settings': { body: [] }
+  };
+  const { data: { settings } } = await backend.loadBusiness('b1');
+  expect(settings).toMatchObject({ deliveries: true, shopPlace: { lat: -6.2, lng: 106.8 }, customerLinks: false, deliveryFee: '' });
+  const saved = async values => { await backend.saveSettings('b1', { ...settings, ...values }); return requests.at(-1).body; };
+  expect(await saved()).not.toHaveProperty('default_delivery_fee');
+  expect(await saved({ customerLinks: true, deliveryFee: '' })).toHaveProperty('default_delivery_fee', null);
+  expect(await saved({ customerLinks: true, deliveryFee: 0 })).toHaveProperty('default_delivery_fee', 0);
+});
+
+it('makes a customer link, reads it, and sends the point', async () => {
+  routes = {
+    'POST /rest/v1/rpc/create_location_link': { body: 'abc' },
+    'POST /rest/v1/rpc/read_location_link': { body: { business_name: 'Toko', delivery_number: 'DO-1' } },
+    'POST /rest/v1/rpc/submit_customer_location': { body: true }
+  };
+  expect(await backend.createLocationLink({ id: 'd1', version: 2 })).toBe('abc');
+  expect(await backend.readLocationLink('abc')).toEqual({ businessName: 'Toko', number: 'DO-1' });
+  expect(await backend.submitCustomerLocation('abc', { lat: -6.2, lng: 106.8, accuracy: 9 })).toBe(true);
+  expect(requests.map(request => request.body)).toEqual([{ p_delivery_id: 'd1', p_version: 2 }, { p_token: 'abc' }, { p_token: 'abc', p_latitude: -6.2, p_longitude: 106.8, p_accuracy: 9 }]);
+  routes['POST /rest/v1/rpc/read_location_link'] = { body: null };
+  expect(await backend.readLocationLink('abc')).toBeNull();
+});
+
+it('looks up and makes the delivery of a paid sale', async () => {
+  routes = {
+    'POST /rest/v1/rpc/get_sale_delivery': { body: null },
+    'POST /rest/v1/rpc/create_delivery_order': { body: 'DO-2' },
+    'POST /rest/v1/rpc/erase_delivery_recipient': { body: null }
+  };
+  expect(await backend.getSaleDelivery('s1')).toBeNull();
+  expect(await backend.createDelivery('s1', { address: 'Jl. A' })).toBe('DO-2');
+  expect(requests[1].body).toEqual({ p_sale_id: 's1', p_delivery: { address: 'Jl. A' } });
+  await backend.eraseRecipient({ id: 'd1', version: 5 });
+  expect(requests[2].body).toEqual({ p_delivery_id: 'd1', p_version: 5 });
+  routes['POST /rest/v1/rpc/get_sale_delivery'] = { body: { delivery_number: 'DO-2', status: 'waiting', can_open: true } };
+  expect(await backend.getSaleDelivery('s1')).toEqual({ number: 'DO-2', status: 'waiting', canOpen: true });
 });

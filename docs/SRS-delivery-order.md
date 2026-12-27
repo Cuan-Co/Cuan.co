@@ -4,9 +4,9 @@
 | --- | --- |
 | Produk | Cuan.Co POS |
 | Author | Ayu Damayanti |
-| Versi | 0.5 |
+| Versi | 0.6 |
 | Tanggal | 27 Desember 2026 |
-| Status | Tahap 1 terbit pada 27 Desember 2026. Tahap 2 selesai dibangun, belum diterapkan ke database toko dan belum terbit. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
+| Status | Tahap 1 dan 2 terbit pada 27 Desember 2026. Tahap 3 selesai dibangun dan belum terbit. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
 
 ## 1. Tujuan
 
@@ -108,9 +108,9 @@ Prioritas: **M** = wajib ada saat tahapnya dirilis, **S** = sebaiknya ada, boleh
 | FR-12 | Hanya tautan `https` dari `maps.app.goo.gl`, `goo.gl/maps`, `maps.google.com`, `www.google.com/maps`, dan `google.com/maps` yang diterima. Tautan lain ditolak dengan pesan: "Tempel tautan dari Google Maps." | M |
 | FR-13 | Tombol "Pakai lokasi saya" mengisi titik dari GPS perangkat dan menampilkan akurasinya. Jika akurasi lebih dari 100 meter, aplikasi meminta pengguna memeriksa titiknya. | M |
 | FR-14 | Admin dapat menyimpan titik lokasi usaha di Pengaturan. Titik ini menjadi titik ambil pada setiap DO baru. | M |
-| FR-15 | Jika titik tujuan berjarak lebih dari 50 km dari lokasi usaha, aplikasi meminta konfirmasi. Lintang dan bujur yang tertukar biasanya menghasilkan jarak sejauh itu. | S |
+| FR-15 | Jika titik tujuan berjarak lebih dari 50 km dari lokasi usaha, aplikasi meminta konfirmasi. Lintang dan bujur yang tertukar tidak perlu konfirmasi, karena bujur di Indonesia di atas 90 dan langsung ditolak sebagai lintang. | S |
 | FR-16 | Admin atau pembuat DO dapat membuat tautan sekali pakai untuk pelanggan. Pelanggan membukanya tanpa akun, menekan "Kirim lokasi saya", lalu titiknya masuk ke DO. | S |
-| FR-17 | Tautan pada FR-16 hanya menampilkan nama usaha dan nomor DO. Tautan berakhir setelah dipakai, setelah 24 jam, atau saat DO mulai dikirim. | S |
+| FR-17 | Tautan pada FR-16 hanya menampilkan nama usaha dan nomor DO. Tautan berakhir setelah dipakai, setelah 24 jam, saat DO mulai dikirim, atau saat tautan baru dibuat untuk DO yang sama. | S |
 
 ### 5.3 Google Maps
 
@@ -220,26 +220,29 @@ Transaksi tersimpan dengan subtotal 166.000, diskon 15.600, dan total 150.400. D
 | GPS tidak menemukan posisi | "Posisi belum ditemukan. Coba di tempat terbuka." |
 | Koneksi putus saat mengantar | Perubahan status tidak dianggap tersimpan. Tombolnya dapat ditekan lagi setelah koneksi kembali. |
 | Tautan pelanggan sudah berakhir | "Tautan ini sudah tidak berlaku. Minta tautan baru ke penjual." |
+| Posisi pelanggan hanya terbaca kasar, di atas 100 m | Peringatan sebelum titik dikirim, dengan pilihan mencari lagi atau tetap mengirim |
+| Data penerima sudah dihapus | "Data penerima dihapus" beserta tanggalnya. Isi kiriman dan status tetap terlihat. |
 
 Di HP, Pengiriman menjadi tab ketiga untuk kasir dan berada di Menu untuk admin, karena empat tab admin sudah terisi. Layar baru mengikuti `DESIGN.md`, berfungsi pada lebar 360 px tanpa geser ke samping, dan dapat dipakai dengan keyboard saja. Status dibedakan dengan teks, bukan warna saja.
 
 ## 10. Kebutuhan data
 
-Nama di bawah ini berupa usulan. Semua tabel baru memiliki `business_id` dan Row Level Security.
+Semua tabel baru memiliki Row Level Security. Tabel `delivery_orders`, `delivery_events`, dan `courier_positions` memiliki `business_id`. Tautan pelanggan mengikuti usaha dari DO-nya.
 
 | Tabel | Perubahan |
 | --- | --- |
-| `delivery_orders` (baru) | Nomor `DO-YYMMDD-XXXXXX`, transaksi terkait, penerima, telepon, alamat, patokan, catatan, isi kiriman, titik ambil, titik tujuan atau tautannya, pengantar, status, alasan, nama penerima barang, titik dan waktu penyerahan, tautan berbagi lokasi |
+| `delivery_orders` (baru) | Nomor `DO-YYMMDD-XXXXXX`, transaksi terkait, penerima, telepon, alamat, patokan, catatan, isi kiriman, titik ambil, titik tujuan atau tautannya, pengantar, status, alasan, nama penerima barang, titik dan waktu penyerahan, tautan berbagi lokasi, waktu data penerima dihapus |
 | `delivery_events` (baru) | Riwayat status: dari, ke, pengguna, waktu, alasan |
 | `courier_positions` (baru) | Satu baris per pengantar per usaha: titik, akurasi, waktu server. Posisi baru menimpa yang lama. |
-| `delivery_location_links` (baru) | Hash token, DO, waktu berakhir, waktu dipakai (FR-16) |
+| `delivery_location_links` (baru) | Satu baris per DO: hash token, waktu berakhir, waktu dipakai, akurasi titik (FR-16) |
+| `private.location_link_attempts` (baru) | Jumlah token salah per alamat jaringan selama 1 jam. Alamatnya disimpan sebagai hash (NFR-04). |
 | `business_members` | Izinkan peran `courier` |
 | `business_settings` | Tambah titik lokasi usaha dan ongkir awal |
 
 | Fungsi database | Kegunaan |
 | --- | --- |
 | `checkout_delivery_sale` | FR-02 sampai FR-07 dan KR-01 sampai KR-04 dalam satu transaksi database |
-| `create_delivery_order` | FR-09 |
+| `create_delivery_order`, `get_sale_delivery` | FR-09, dan DO yang sudah dimiliki sebuah transaksi |
 | `update_delivery_order`, `assign_delivery` | FR-14, FR-24, SR-05 |
 | `list_delivery_people` | Nama anggota usaha untuk FR-24, karena kasir tidak dapat membaca daftar anggota |
 | `set_delivery_status` | Bagian 6, FR-26, FR-29 |
@@ -247,7 +250,9 @@ Nama di bawah ini berupa usulan. Semua tabel baru memiliki `business_id` dan Row
 | `report_courier_position`, `stop_sharing_position` | FR-31, FR-35, FR-36 |
 | `check_deliveries` | Posisi dan versi DO aktif untuk pemeriksaan berkala (FR-32, FR-40, NFR-06) |
 | `set_live_location` | FR-34 |
-| `create_location_link`, `submit_customer_location` | FR-16, FR-17 |
+| `create_location_link` | FR-16. Token hanya dikembalikan sekali dan tidak dapat dibaca lagi. |
+| `read_location_link`, `submit_customer_location` | FR-16, FR-17, NFR-04. Hanya dua fungsi ini yang dapat dipanggil tanpa akun. |
+| `erase_delivery_recipient` | NFR-05 |
 | `cancel_sale` | Tidak diubah. SR-02 dijalankan oleh trigger pada tabel `sales`. |
 | `approve_registration`, `set_business_member_role` | Terima peran `courier` (FR-38, FR-41) |
 
@@ -267,8 +272,8 @@ Hal di kode yang ada dan harus ikut diubah:
 | NFR-01 | Setiap fungsi baru memeriksa peran dan kepemilikan DO di database. Panggilan yang tidak berhak gagal dengan kode `42501`. |
 | NFR-02 | Hanya posisi terakhir yang disimpan. Perjalanan kurir tidak direkam. Baris posisi dihapus saat pengantaran aktif terakhir berakhir. |
 | NFR-03 | Posisi yang lebih tua dari 12 jam tidak pernah ditampilkan, misalnya saat HP kurir mati sebelum DO ditutup. |
-| NFR-04 | Token tautan pelanggan memiliki sedikitnya 128 bit acak. Database hanya menyimpan hash-nya, dan percobaan token dibatasi. |
-| NFR-05 | Data pelanggan dipakai untuk pengiriman saja. Admin dapat menghapus nama, telepon, alamat, dan titik dari DO yang sudah berakhir tanpa mengubah transaksinya. |
+| NFR-04 | Token tautan pelanggan memiliki sedikitnya 128 bit acak. Database hanya menyimpan hash-nya, dan percobaan token dibatasi: 20 token salah dalam 1 jam dari satu alamat jaringan. |
+| NFR-05 | Data pelanggan dipakai untuk pengiriman saja. Admin dapat menghapus nama, telepon, alamat, dan titik dari DO yang sudah berakhir tanpa mengubah transaksinya. Patokan, catatan, dan nama penerima barang ikut dihapus. Isi kiriman dan alasan status tidak dihapus, jadi jangan menulis data pribadi di sana. |
 | NFR-06 | Target: posisi baru terlihat oleh admin dalam 5 detik pada koneksi normal. Halaman yang terbuka memeriksa setiap 5 detik selama ada DO yang diantar, dan setiap 30 detik di luar itu. |
 | NFR-07 | Berbagi posisi selama 1 jam diukur pemakaian baterainya pada satu HP Android sebelum rilis. Hasilnya dicatat di dokumen ini. |
 | NFR-08 | `npm run dev:mock` mendukung setiap fungsi baru, termasuk kurir contoh dengan posisi yang bergerak. |
@@ -304,7 +309,7 @@ Hal di kode yang ada dan harus ikut diubah:
 | --- | --- | --- |
 | 1 (selesai dibangun) | DO, ongkir, titik lokasi, tombol Maps, status, surat jalan. Pengantar masih admin atau kasir. | Pesanan antar tercatat dan rutenya langsung terbuka |
 | 2 (selesai dibangun) | Peran kurir dan posisi kurir (5.5, 5.6) | Kurir punya akunnya sendiri dan posisinya terlihat |
-| 3 | Tautan lokasi pelanggan (FR-16, FR-17), penghapusan data penerima (NFR-05), dan persyaratan S lainnya | Titik tujuan datang langsung dari pelanggan |
+| 3 (selesai dibangun) | Tautan lokasi pelanggan (FR-16, FR-17), penghapusan data penerima (NFR-05), dan persyaratan S lainnya | Titik tujuan datang langsung dari pelanggan |
 
 Migrasi setiap tahap harus diterapkan ke database sebelum frontend pasangannya diterbitkan.
 
@@ -318,7 +323,6 @@ Hasil uji tahap 1 pada 27 Desember 2026:
 | AT-17 | Lolos pada tampilan cetak. Belum dicoba di printer. |
 | AT-18 | Lolos dengan data contoh dan tes backend |
 | AT-06 | Lolos di HP pemilik dan di Google Maps versi web: tujuan benar dan mode motor terpilih. Jenis HP belum dicatat, jadi Android dan iPhone belum dipastikan keduanya. |
-| AT-15 | Bagian tahap 3 |
 
 Hasil uji tahap 2 pada 27 Desember 2026:
 
@@ -330,6 +334,15 @@ Hasil uji tahap 2 pada 27 Desember 2026:
 | AT-16 | Pencabutan akses lolos di database uji. Belum dicoba dengan dua HP. |
 | AT-18 | Lolos dengan data contoh dan tes backend |
 | NFR-07 | Belum diukur. Perlu satu HP Android dan perjalanan 1 jam. |
+
+Hasil uji tahap 3 pada 27 Desember 2026:
+
+| Uji | Hasil |
+| --- | --- |
+| AT-15 | Lolos di database uji. Belum dicoba di HP pelanggan. |
+| AT-18 | Lolos dengan data contoh dan tes backend |
+| FR-08, FR-09, FR-15 | Lolos di database uji atau tes otomatis, dan di aplikasi dengan data contoh |
+| NFR-04, NFR-05, NFR-09 | Lolos di database uji. Pembatasan percobaan bergantung pada header alamat dari Supabase, yang belum diperiksa di proyek toko. |
 
 K1 dikonfirmasi pemilik pada 27 Desember 2026: tujuan pelanggan dan posisi kurir. Keputusan lain memakai usulan sampai pemilik mengonfirmasi atau menggantinya.
 

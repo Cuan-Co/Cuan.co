@@ -4,6 +4,7 @@
 // New signups use business code 4F7A2C9E.
 // The opening balance of the sample business is empty; ?books starts with one from the beginning of last month.
 // ?old hides deliveries, like a database without their migration.
+// Open #/lokasi/contoh to see the page of a customer, or make a link on the deliveries page and open it in the same tab.
 // Add ?fail=<method> to the address to make one backend method fail.
 import { averageCost, openingCapital, openingDay, outstanding, stockValue } from '../src/lib/books.js';
 import { fromRecord, isFinished } from '../src/lib/delivery.js';
@@ -31,7 +32,7 @@ const items = [
   item(7, 'Setrika', 'Jasa', 'Layanan', 'jam', 25000, 0),
   item(8, 'Teh celup isi 25', 'Barang', 'Minuman', 'kotak', 7500, 5900, 18, 5)
 ];
-const settings = { name: 'Toko Contoh', tax: 0, taxKind: 'none', opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true, deliveries: !new URLSearchParams(window.location.search).has('old'), shopPlace: null };
+const settings = { name: 'Toko Contoh', tax: 0, taxKind: 'none', opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true, deliveries: !new URLSearchParams(window.location.search).has('old'), shopPlace: null, customerLinks: !new URLSearchParams(window.location.search).has('old'), deliveryFee: '' };
 let sales = [];
 let serial = 0;
 const sell = (lines, method, discount, received, date, userId, fee = 0) => {
@@ -71,6 +72,10 @@ const positions = {
 };
 const onTheWay = userId => deliveries.some(entry => entry.status === 'on_the_way' && entry.courierId === userId);
 const withPosition = entry => ({ ...entry, position: (entry.status === 'on_the_way' && positions[entry.courierId]) || null });
+const DAY = 86400000;
+const addLink = (entry, token) => { entry.link = { token, expiresAt: new Date(Date.now() + DAY).toISOString(), usedAt: '', accuracy: null }; };
+addLink(deliveries[2], 'contoh');
+const linked = token => deliveries.find(entry => entry.link?.token === token && !entry.link.usedAt && Date.parse(entry.link.expiresAt) > Date.now());
 let expenses = [{ id: id(), date: ago(0, 7), category: 'Operasional', description: 'Kantong plastik', amount: 25000, method: 'Tunai' }, { id: id(), date: ago(3), category: 'Listrik', description: 'Token listrik', amount: 100000, method: 'Non-tunai' }];
 let pending = [{ user_id: 'u-baru', display_name: 'Pendaftar Contoh', email: 'baru@example.test', created_at: ago(1) }];
 let members = [{ user_id: 'u-admin', display_name: 'Admin Contoh', email: 'admin@example.test', role: 'admin', joined_at: ago(90) }, { user_id: 'u-kasir', display_name: 'Kasir Contoh', email: 'kasir@example.test', role: 'cashier', joined_at: ago(60) }, { user_id: 'u-kurir', display_name: 'Kurir Contoh', email: 'kurir@example.test', role: 'courier', joined_at: ago(30) }];
@@ -91,6 +96,7 @@ const changeDelivery = ({ id: deliveryId, version }, change) => {
   Object.assign(row, change, { version: version + 1 });
   if (row.status !== 'on_the_way' || row.courierId !== courierId) row.liveUrl = '';
   if (!onTheWay(courierId)) delete positions[courierId];
+  if (isFinished(row) || (row.status === 'on_the_way' && !row.link?.usedAt)) row.link = null;
 };
 const roleOf = userId => members.find(member => member.user_id === userId)?.role;
 const visibleDeliveries = () => deliveries.filter(entry => {
@@ -227,6 +233,29 @@ const methods = {
   },
   assignDelivery: (delivery, userId) => { changeDelivery(delivery, { courierId: userId, courierName: members.find(member => member.user_id === userId).display_name }); },
   setDeliveryStatus: (delivery, status, { reason = '', receivedBy = '' } = {}) => { changeDelivery(delivery, { status, reason, receivedBy, statusAt: new Date().toISOString() }); },
+  getSaleDelivery: saleId => {
+    const row = deliveries.find(entry => entry.saleId === saleId && entry.status !== 'cancelled');
+    return row ? { number: row.number, status: row.status, canOpen: !isFinished(row) && visibleDeliveries().some(entry => entry.id === row.id) } : null;
+  },
+  createDelivery: (saleId, record) => {
+    if (deliveries.some(entry => entry.saleId === saleId && entry.status !== 'cancelled')) refuse('Transaksi ini sudah punya pengiriman.');
+    const now = new Date().toISOString();
+    return deliver(sales.find(entry => entry.dbId === saleId), record, { createdAt: now, statusAt: now, createdBy: session.user.id, creatorName: session.user.user_metadata.full_name }).number;
+  },
+  eraseRecipient: delivery => { changeDelivery(delivery, { recipient: '', phone: '', address: '', landmark: '', note: '', place: null, receivedBy: '', erasedAt: new Date().toISOString() }); },
+  createLocationLink: ({ id: deliveryId }) => {
+    const token = (id() + id()).replaceAll('-', '');
+    addLink(deliveries.find(entry => entry.id === deliveryId), token);
+    return token;
+  },
+  readLocationLink: token => { const row = linked(token); return row ? { businessName: settings.name, number: row.number } : null; },
+  submitCustomerLocation: (token, { lat, lng, accuracy }) => {
+    const row = linked(token);
+    if (!row) return false;
+    changeDelivery(row, { place: { lat, lng } });
+    Object.assign(row.link, { usedAt: new Date().toISOString(), accuracy });
+    return true;
+  },
   addExpense: (_businessId, _userId, expense) => { refuseLocked(expense.date); expenses = [{ ...expense, id: id(), date: `${expense.date}T12:00:00+07:00` }, ...expenses]; },
   saveSettings: (_businessId, { qrisImageFile, removeQrisImage, receiptLogoFile, removeReceiptLogo, ...next }) => {
     Object.assign(settings, next);

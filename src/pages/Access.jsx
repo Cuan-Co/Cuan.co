@@ -9,7 +9,8 @@ import Typography from '@mui/material/Typography';
 import { ReceiptPaper, TearLine } from '../components/Paper.jsx';
 import { ROLES } from '../lib/routes.js';
 
-function Counter({ title, intro, children, footer }) {
+/** One sheet of receipt paper on the green counter, for pages outside the app. */
+export function Counter({ title, intro, children, footer }) {
   return (
     <Box component="main" sx={{ minHeight: '100dvh', bgcolor: 'primary.main', display: 'grid', placeItems: 'center', p: 2 }}>
       <ReceiptPaper sx={{ width: '100%', maxWidth: 400 }}>

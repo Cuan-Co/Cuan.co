@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -7,10 +8,14 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
 import Print from '@mui/icons-material/Print';
+import { backend } from '#backend';
 import { useApp } from '../app-context.js';
+import { newDelivery, STATUS, toRecord } from '../lib/delivery.js';
+import { deliveryErrorText } from '../lib/errors.js';
 import { cash, formatDate, number } from '../lib/format.js';
 import { sum } from '../lib/pos.js';
 import { hrefFor } from '../lib/routes.js';
+import DeliveryForm from './DeliveryForm.jsx';
 import { ReceiptPaper, TearLine } from './Paper.jsx';
 
 const Row = ({ label, value, strong }) => (
@@ -60,21 +65,57 @@ export function Receipt({ sale }) {
   );
 }
 
+/** The delivery of a sale: undefined while unknown, null when there is none yet. */
+function useSaleDelivery(sale, justPaid) {
+  const { data: { settings } } = useApp();
+  const [delivery, setDelivery] = useState(() => {
+    if (sale.deliveryNumber) return { number: sale.deliveryNumber, status: 'waiting', canOpen: true };
+    return justPaid && settings.customerLinks ? null : undefined;
+  });
+  const wanted = !justPaid && settings.customerLinks && sale.status === 'Selesai';
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let open = true;
+    backend.getSaleDelivery(sale.dbId).then(found => { if (open) setDelivery(found); }, error => console.warn('Pengiriman transaksi ini belum bisa diperiksa.', error));
+    return () => { open = false; };
+  }, [wanted, sale.dbId]);
+  return [delivery, setDelivery];
+}
+
 export function ReceiptDialog({ sale, justPaid, onClose }) {
+  const { data: { settings }, notify } = useApp();
+  const [delivery, setDelivery] = useSaleDelivery(sale, justPaid);
+  const [filling, setFilling] = useState(false);
+  const hasGoods = sale.items.some(line => !line.deliveryFee);
+  const create = async form => {
+    let number;
+    try { number = await backend.createDelivery(sale.dbId, toRecord(form)); } catch (error) { throw new Error(deliveryErrorText(error)); }
+    setDelivery({ number, status: 'waiting', canOpen: true });
+    setFilling(false);
+    notify(`Pengiriman ${number} dibuat.`);
+  };
   return (
     <>
       <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="receipt-title">
         <DialogTitle id="receipt-title">{justPaid ? 'Transaksi tersimpan' : 'Struk transaksi'}</DialogTitle>
         <DialogContent sx={{ bgcolor: 'background.default', py: '20px !important' }}>
-          {sale.deliveryNumber && <Typography sx={{ mb: 2 }}>Pengiriman {sale.deliveryNumber} dibuat dan menunggu pengantar.</Typography>}
+          {delivery && <Typography role="status" sx={{ mb: 2 }}>{justPaid ? `Pengiriman ${delivery.number} dibuat dan menunggu pengantar.` : `Pengiriman ${delivery.number}, ${STATUS[delivery.status].toLowerCase()}.`}</Typography>}
           <ReceiptPaper sx={{ maxWidth: 320, mx: 'auto', px: 2.5, pt: 2.5 }}><Box sx={{ pb: 2 }}><Receipt sale={sale} /></Box></ReceiptPaper>
         </DialogContent>
-        <DialogActions disableSpacing sx={{ pt: '16px !important', flexWrap: 'wrap', gap: 1.5, '& > button': { flex: { xs: 1, sm: 'none' }, px: { xs: 1, sm: 2 } } }}>
-          {sale.deliveryNumber && <Button fullWidth variant="contained" href={hrefFor('pengiriman', sale.deliveryNumber)}>Proses pengiriman</Button>}
-          <Button startIcon={<Print />} variant={justPaid ? 'outlined' : 'contained'} onClick={() => window.print()}>Cetak struk</Button>
-          <Button variant={justPaid && !sale.deliveryNumber ? 'contained' : 'text'} onClick={onClose}>{justPaid ? 'Transaksi baru' : 'Tutup'}</Button>
+        <DialogActions disableSpacing sx={{ pt: '16px !important', flexWrap: 'wrap', gap: 1.5, '& > button:not(.MuiButton-fullWidth)': { flex: { xs: 1, sm: 'none' }, px: { xs: 1, sm: 2 } } }}>
+          {delivery?.canOpen && <Button fullWidth variant="contained" href={hrefFor('pengiriman', delivery.number)}>Proses pengiriman</Button>}
+          {delivery === null && <Button fullWidth variant="outlined" onClick={() => setFilling(true)}>Buat pengiriman</Button>}
+          <Button startIcon={<Print />} variant={justPaid || delivery?.canOpen ? 'outlined' : 'contained'} onClick={() => window.print()}>Cetak struk</Button>
+          <Button variant={justPaid && !delivery ? 'contained' : 'text'} onClick={onClose}>{justPaid ? 'Transaksi baru' : 'Tutup'}</Button>
         </DialogActions>
       </Dialog>
+      {filling && (
+        <DeliveryForm
+          title="Buat pengiriman" submitLabel="Buat pengiriman" initial={newDelivery(settings)} hasGoods={hasGoods} strict={!hasGoods}
+          note="Transaksi ini sudah dibayar, jadi ongkir tidak bisa ditambahkan di sini."
+          onSave={create} onClose={() => setFilling(false)}
+        />
+      )}
       {createPortal(<div className="print-only" aria-hidden="true"><Receipt sale={sale} /></div>, document.body)}
     </>
   );

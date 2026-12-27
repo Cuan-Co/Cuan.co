@@ -89,13 +89,13 @@ async function loadBusiness(businessId, role) {
   }
   const results = await Promise.all([
     name,
-    client.from('business_settings').select('tax_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind, shop_latitude, shop_longitude').eq('business_id', businessId).single(),
+    client.from('business_settings').select('tax_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind, shop_latitude, shop_longitude, default_delivery_fee').eq('business_id', businessId).single(),
     client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
     loadSales(businessId),
     loadExpenses(businessId)
   ]);
   // The register must open even if the newest migration has not run yet.
-  if (results[1].error && /tax_kind|shop_latitude|shop_longitude/.test(results[1].error.message || '')) {
+  if (results[1].error && /tax_kind|shop_latitude|shop_longitude|default_delivery_fee/.test(results[1].error.message || '')) {
     results[1] = await client.from('business_settings').select('*').eq('business_id', businessId).single();
   }
   if (results[1].error && /receipt_(logo_path|tagline|address|phone|footer|show_cashier|show_date)/i.test(results[1].error.message || '')) {
@@ -141,6 +141,9 @@ async function loadBusiness(businessId, role) {
         receiptShowCashier: settings.receipt_show_cashier !== false,
         receiptShowDate: settings.receipt_show_date !== false,
         deliveries: settings.shop_latitude !== undefined,
+        // Links for customers, erasing recipients, and deliveries for paid sales came with the default fee.
+        customerLinks: settings.default_delivery_fee !== undefined,
+        deliveryFee: settings.default_delivery_fee == null ? '' : number(settings.default_delivery_fee),
         shopPlace: settings.shop_latitude == null ? null : { lat: number(settings.shop_latitude), lng: number(settings.shop_longitude) }
       },
       items: items.map(row => ({
@@ -300,6 +303,37 @@ async function setDeliveryStatus({ id, version }, status, { reason, receivedBy, 
   }));
 }
 
+/** Null when the sale has none. */
+async function getSaleDelivery(saleId) {
+  const row = result(await client.rpc('get_sale_delivery', { p_sale_id: saleId }));
+  return row && { number: row.delivery_number, status: row.status, canOpen: row.can_open };
+}
+
+/** Returns the number of the new delivery. */
+async function createDelivery(saleId, record) {
+  return result(await client.rpc('create_delivery_order', { p_sale_id: saleId, p_delivery: record }));
+}
+
+async function eraseRecipient({ id, version }) {
+  return result(await client.rpc('erase_delivery_recipient', { p_delivery_id: id, p_version: version }));
+}
+
+/** Returns the token for the customer's link. The previous link of this delivery stops working. */
+async function createLocationLink({ id, version }) {
+  return result(await client.rpc('create_location_link', { p_delivery_id: id, p_version: version }));
+}
+
+/** Null when the link can no longer be used. Works without signing in. */
+async function readLocationLink(token) {
+  const row = result(await client.rpc('read_location_link', { p_token: token }));
+  return row && { businessName: row.business_name, number: row.delivery_number };
+}
+
+/** False when the link can no longer be used. Works without signing in. */
+async function submitCustomerLocation(token, point) {
+  return result(await client.rpc('submit_customer_location', { p_token: token, p_latitude: point.lat, p_longitude: point.lng, p_accuracy: point.accuracy }));
+}
+
 async function cancelSale(saleId, reason) {
   return result(await client.rpc('cancel_sale', { p_sale_id: saleId, p_reason: reason }));
 }
@@ -375,7 +409,8 @@ async function saveSettings(businessId, settings) {
       receipt_footer: settings.receiptFooter,
       receipt_show_cashier: settings.receiptShowCashier,
       receipt_show_date: settings.receiptShowDate,
-      ...(settings.deliveries && { shop_latitude: settings.shopPlace?.lat ?? null, shop_longitude: settings.shopPlace?.lng ?? null })
+      ...(settings.deliveries && { shop_latitude: settings.shopPlace?.lat ?? null, shop_longitude: settings.shopPlace?.lng ?? null }),
+      ...(settings.customerLinks && { default_delivery_fee: settings.deliveryFee === '' ? null : settings.deliveryFee })
     }).eq('business_id', businessId));
   } catch (error) {
     await cleanupUploads();
@@ -503,6 +538,7 @@ export const data = {
   listBusinesses, createBusiness, loadBusiness, saveItem,
   setItemActive, deleteItem, checkout, cancelSale, addExpense, saveSettings,
   listDeliveries, checkDeliveries, reportPosition, stopSharingPosition, setLiveLocation, listDeliveryPeople, updateDelivery, assignDelivery, setDeliveryStatus,
+  getSaleDelivery, createDelivery, eraseRecipient, createLocationLink, readLocationLink, submitCustomerLocation,
   loadBooks, saveOpening, updateOpening, recordPurchase, cancelPurchase, recordEntry, cancelEntry,
   loadLedger, getReport, getCash, lockPeriod, unlockPeriod, listAccounts, saveAccountCodes
 };

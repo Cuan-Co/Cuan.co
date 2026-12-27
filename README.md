@@ -10,6 +10,7 @@ Aplikasi web point of sale untuk mencatat penjualan barang dan jasa. Frontend di
 - Admin dapat menghapus barang atau jasa dari katalog. Item dengan riwayat stok diarsipkan agar riwayat stok dan pembatalan transaksi tetap berfungsi.
 - Pesanan yang diantar dari Kasir, dengan ongkir, titik tujuan, dan tombol rute ke Google Maps. Menu **Pengiriman** mencatat pengantar dan status, serta mencetak surat jalan.
 - Akun kurir yang hanya melihat tugas antarnya. Selama mengantar, kurir dapat membagikan posisinya kepada admin dan pembuat pengiriman.
+- Tautan sekali pakai untuk pelanggan, yang mengirim titik lokasinya ke pengiriman tanpa akun. Admin dapat menghapus data penerima setelah pengiriman berakhir.
 - Pembayaran tunai dan QRIS statis per usaha. Admin mengunggah gambar QRIS dari pengaturan; kasir memeriksa dana masuk sebelum mengonfirmasi transaksi.
 - Pendaftaran akun kasir dan kurir tanpa verifikasi email. Pendaftaran baru menunggu persetujuan admin.
 - Menu **Pengguna** untuk menyetujui pendaftar dan mengatur peran admin, kasir, atau kurir.

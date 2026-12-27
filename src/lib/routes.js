@@ -29,6 +29,15 @@ const subscribe = callback => {
 /** The record named in the address, or an empty string. */
 export const useRouteTarget = () => useSyncExternalStore(subscribe, readHash).split('/')[1] || '';
 
+const CUSTOMER = 'lokasi';
+/** The address a customer opens without an account. The part after # is never sent to a web server. */
+export const customerLink = token => `${window.location.origin}${window.location.pathname}${hrefFor(CUSTOMER, token)}`;
+/** The token of a customer's link, or null on every other page. */
+export function useCustomerToken() {
+  const [id, token = ''] = useSyncExternalStore(subscribe, readHash).split('/');
+  return id === CUSTOMER ? token : null;
+}
+
 /** Current page id. An unknown or forbidden address falls back to the role's first page. */
 export function useRoute(role, settings) {
   const [id] = useSyncExternalStore(subscribe, readHash).split('/');

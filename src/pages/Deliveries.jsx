@@ -19,17 +19,19 @@ import { PageTabs, TabPanel } from '../components/Books.jsx';
 import { ConfirmDialog, DateRange, EmptyState, PageHeader, Panel } from '../components/common.jsx';
 import DeliveryForm from '../components/DeliveryForm.jsx';
 import DeliveryNote from '../components/DeliveryNote.jsx';
+import LocationLinkDialog from '../components/LocationLink.jsx';
 import { DeliveredDialog, FailedDialog } from '../components/DeliveryOutcome.jsx';
 import { CourierPosition, LiveLinkDialog, SharingPanel, StartDialog } from '../components/Sharing.jsx';
-import { elapsed, EMPTY_DELIVERY, isFinished, STATUS, toForm, toRecord } from '../lib/delivery.js';
+import { elapsed, farFromShop, isFinished, lengthText, linkText, newDelivery, STATUS, toForm, toRecord } from '../lib/delivery.js';
 import { deliveryErrorText } from '../lib/errors.js';
-import { formatDateTime, keyDate, monthStart, number, today } from '../lib/format.js';
+import { formatDate, formatDateTime, keyDate, monthStart, number, today } from '../lib/format.js';
 import { phoneDigits, routeUrl, whatsappUrl } from '../lib/places.js';
 import { hrefFor, useRouteTarget } from '../lib/routes.js';
 import { usePositionSharing } from '../lib/sharing.js';
 import { brand } from '../theme.js';
 
 const TABS = { active: 'Aktif', finished: 'Riwayat' };
+const beforeTrip = delivery => delivery.status === 'waiting' || delivery.status === 'failed';
 const contents = delivery => delivery.contents || delivery.items.map(line => `${number(line.qty)}x ${line.name}`).join(', ');
 const rowId = id => `delivery-${id}`;
 // The pressed control often disappears with the old status, which would send keyboard users back to the top.
@@ -43,16 +45,19 @@ const COURIER_DAYS = 30; // list_deliveries gives couriers no older ones.
 const courierRange = () => ({ from: keyDate(Date.now() - COURIER_DAYS * 86400000), to: today() });
 const outside = { target: '_blank', rel: 'noreferrer' };
 
-function RowMenu({ delivery, canManage, isAdmin, onOpen }) {
+function RowMenu({ delivery, canManage, canAsk, canErase, isAdmin, onOpen }) {
   const [anchor, setAnchor] = useState(null);
   const pick = kind => { setAnchor(null); onOpen(kind, delivery); };
   const active = !isFinished(delivery);
+  if (delivery.erasedAt) return null;
   return (
     <>
       <IconButton aria-label={`Tindakan lain untuk ${delivery.number}`} aria-haspopup="menu" aria-expanded={!!anchor} onClick={event => setAnchor(event.currentTarget)}><MoreVert /></IconButton>
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} slotProps={{ paper: { elevation: 4 } }}>
         <MenuItem sx={{ minHeight: 44 }} onClick={() => pick('note')}>Surat jalan</MenuItem>
         {active && canManage && <MenuItem sx={{ minHeight: 44 }} onClick={() => pick('edit')}>Ubah data kirim</MenuItem>}
+        {canAsk && <MenuItem sx={{ minHeight: 44 }} onClick={() => pick('ask')}>Minta titik ke pelanggan</MenuItem>}
+        {isAdmin && canErase && !active && <MenuItem sx={{ minHeight: 44, color: 'error.main' }} onClick={() => pick('erase')}>Hapus data penerima</MenuItem>}
         {isAdmin && active && delivery.status !== 'on_the_way' && <MenuItem sx={{ minHeight: 44, color: 'error.main' }} onClick={() => pick('cancel')}>Batalkan pengiriman</MenuItem>}
       </Menu>
     </>
@@ -74,19 +79,24 @@ function StatusLine({ delivery }) {
   );
 }
 
-function Delivery({ delivery, marked, people, canManage, isAdmin, isMine, busy, onAssign, onStatus, onOpen }) {
+/** `settings` are those of the shop, to know where it is and what the database supports. */
+function Delivery({ delivery, settings, marked, people, canManage, isAdmin, isMine, busy, onAssign, onStatus, onOpen }) {
   const active = !isFinished(delivery);
   const { status, recipient } = delivery;
   const known = people.some(person => person.id === delivery.courierId);
+  const canAsk = canManage && settings.customerLinks && beforeTrip(delivery);
+  const link = active && linkText(delivery.link);
+  const far = active && farFromShop(delivery.place, settings.shopPlace);
   return (
     <Box component="li" id={rowId(delivery.id)} tabIndex={-1} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 240px' }, gap: { xs: 1.5, md: 4 }, p: 2, bgcolor: marked ? brand.basket : undefined, '& + &': { borderTop: 1, borderColor: 'divider' } }}>
       <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1 }}>
           <Box sx={{ minWidth: 0 }}>
             <StatusLine delivery={delivery} />
-            <Typography variant="h2" component="h3" sx={{ mt: 0.25 }}>{recipient}</Typography>
+            <Typography variant="h2" component="h3" sx={{ mt: 0.25 }}>{delivery.erasedAt ? 'Data penerima dihapus' : recipient}</Typography>
+            {delivery.erasedAt && <Box sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>Pada {formatDate(delivery.erasedAt)}</Box>}
           </Box>
-          <Box sx={{ flex: 'none', mt: -0.75, mr: -1 }}><RowMenu delivery={delivery} canManage={canManage} isAdmin={isAdmin} onOpen={onOpen} /></Box>
+          <Box sx={{ flex: 'none', mt: -0.75, mr: -1 }}><RowMenu delivery={delivery} canManage={canManage} canAsk={canAsk} canErase={settings.customerLinks} isAdmin={isAdmin} onOpen={onOpen} /></Box>
         </Stack>
         <Box sx={{ whiteSpace: 'pre-line' }}>{delivery.address}</Box>
         {delivery.landmark && <Box sx={{ color: 'text.secondary' }}>Patokan: {delivery.landmark}</Box>}
@@ -105,6 +115,9 @@ function Delivery({ delivery, marked, people, canManage, isAdmin, isMine, busy, 
             </Stack>
           </Stack>
         )}
+        {link && <Typography variant="body2" sx={{ mt: 1 }}>{link}</Typography>}
+        {far > 0 && <Typography variant="body2" sx={{ mt: 1, color: 'warning.main' }}>Titik tujuan {lengthText(far)} dari toko, garis lurus. Periksa titiknya sebelum berangkat.</Typography>}
+        {canAsk && !delivery.place && <Button size="small" onClick={() => onOpen('ask', delivery)} aria-label={`Minta titik ke ${recipient}`} sx={{ mt: 0.5, ml: -0.625 }}>Minta titik ke pelanggan</Button>}
         {status === 'on_the_way' && !isMine && delivery.position !== undefined && <CourierPosition delivery={delivery} />}
       </Box>
       <Stack sx={{ gap: 1, justifyContent: 'flex-start' }}>
@@ -134,7 +147,7 @@ function Delivery({ delivery, marked, people, canManage, isAdmin, isMine, busy, 
 }
 
 export default function Deliveries() {
-  const { user, business, role, isAdmin, setDelivery, notify } = useApp();
+  const { user, business, data: { settings }, role, isAdmin, setDelivery, notify } = useApp();
   const isCourier = role === 'courier';
   const [tab, setTab] = useState('active');
   const [range, setRange] = useState(() => (isCourier ? courierRange() : { from: monthStart(), to: today() }));
@@ -236,7 +249,7 @@ export default function Deliveries() {
     if (status === 'on_the_way' && isMine(row) && row.position !== undefined) { setOpen({ kind: 'start', delivery: row }); return; }
     void run(row, () => backend.setDeliveryStatus(row, status), status === 'on_the_way' ? 'Pengiriman dimulai.' : 'Pengiriman kembali menunggu.');
   };
-  const start = () => { setDelivery(current => current || EMPTY_DELIVERY); window.location.hash = hrefFor('kasir'); };
+  const start = () => { setDelivery(current => current || newDelivery(settings)); window.location.hash = hrefFor('kasir'); };
 
   return (
     <>
@@ -266,7 +279,7 @@ export default function Deliveries() {
               <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {rows.map(row => (
                   <Delivery
-                    key={row.id} delivery={row} marked={row.number === target} people={people} isAdmin={isAdmin} isMine={isMine(row)} busy={busyId === row.id}
+                    key={row.id} delivery={row} settings={settings} marked={row.number === target} people={people} isAdmin={isAdmin} isMine={isMine(row)} busy={busyId === row.id}
                     canManage={isAdmin || (!isCourier && row.createdBy === user.id)}
                     onAssign={id => run(row, () => backend.assignDelivery(row, id), 'Pengantar disimpan.')}
                     onStatus={status => changeStatus(row, status)}
@@ -297,6 +310,24 @@ export default function Deliveries() {
       {kind === 'link' && <LiveLinkDialog delivery={delivery} onClose={close} onSave={url => save(delivery.id, () => backend.setLiveLocation(delivery.id, url), url ? 'Tautan lokasi disimpan.' : 'Tautan lokasi dihapus.')} />}
       {kind === 'delivered' && <DeliveredDialog delivery={delivery} onClose={close} onSave={values => save(delivery.id, () => backend.setDeliveryStatus(delivery, 'delivered', values), 'Pengiriman selesai.')} />}
       {kind === 'failed' && <FailedDialog delivery={delivery} onClose={close} onSave={values => save(delivery.id, () => backend.setDeliveryStatus(delivery, 'failed', values), 'Pengiriman ditandai gagal.')} />}
+      {kind === 'ask' && (
+        <LocationLinkDialog
+          delivery={delivery} shopName={settings.name} onClose={close}
+          onCreate={async () => {
+            let token;
+            try { token = await backend.createLocationLink(delivery); } catch (error) { throw new Error(deliveryErrorText(error)); } finally { void load(); }
+            return token;
+          }}
+        />
+      )}
+      {kind === 'erase' && (
+        <ConfirmDialog
+          title="Hapus data penerima?" confirmLabel="Hapus data penerima" onClose={close}
+          onConfirm={() => save(delivery.id, () => backend.eraseRecipient(delivery), 'Data penerima dihapus.')}
+        >
+          Nama, nomor telepon, alamat, patokan, catatan, titik lokasi, dan nama penerima barang pada {delivery.number} dihapus permanen. Isi kiriman, riwayat status, dan transaksi {delivery.saleNumber} tidak berubah.
+        </ConfirmDialog>
+      )}
       {kind === 'cancel' && (
         <ConfirmDialog
           title="Batalkan pengiriman?" confirmLabel="Batalkan pengiriman" cancelLabel="Kembali" reasonLabel="Alasan pembatalan" onClose={close}

@@ -93,11 +93,11 @@ export function distance(from, to) {
 }
 
 export const phoneDigits = phone => phone.replace(/[^\d+]/g, '');
-/** WhatsApp wants the country code without a plus sign. */
-export function whatsappUrl(phone) {
+/** WhatsApp wants the country code without a plus sign. `message` is only filled in, the user still sends it. */
+export function whatsappUrl(phone, message) {
   const digits = phone.replace(/\D/g, '');
   const local = phone.trim().startsWith('+') ? digits : digits.replace(/^0/, '62').replace(/^8/, '628');
-  return `https://wa.me/${local}`;
+  return `https://wa.me/${local}${message ? `?text=${encodeURIComponent(message)}` : ''}`;
 }
 
 const GPS_ERRORS = {

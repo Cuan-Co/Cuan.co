@@ -107,7 +107,7 @@ export function DateRange({ from, to, onChange, latest, disabled }) {
 }
 
 /** Confirmation that stays open, with the error shown, when the action fails. */
-export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Batal', onConfirm, onClose, reasonLabel }) {
+export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Batal', color = 'error', onConfirm, onClose, reasonLabel }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -142,7 +142,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Ba
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{cancelLabel}</Button>
-        <Button type="submit" variant="contained" color="error" loading={busy}>{confirmLabel}</Button>
+        <Button type="submit" variant="contained" color={color} loading={busy}>{confirmLabel}</Button>
       </DialogActions>
     </Dialog>
   );

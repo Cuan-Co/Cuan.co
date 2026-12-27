@@ -24,7 +24,8 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 18. Jalankan `migrations/202612270001_remove_discount_cap.sql`.
 19. Jalankan `migrations/202612270002_delivery_orders.sql`.
 20. Jalankan `migrations/202612270003_courier_role.sql`.
-21. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+21. Jalankan `migrations/202612270004_customer_location.sql`.
+22. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Langkah di atas hanya untuk proyek baru yang masih kosong. Pada proyek yang sudah dipakai, jangan menjalankan ulang migrasi lama. Jalankan hanya file migrasi yang belum pernah diterapkan.
 
@@ -39,6 +40,8 @@ Jalankan `202612270001_remove_discount_cap.sql` sebelum menerbitkan frontend yan
 Jalankan `202612270002_delivery_orders.sql` setelah semua migrasi di atas dan sebelum menerbitkan frontend yang memiliki menu Pengiriman. File ini menambah tabel dan fungsi pengiriman, titik lokasi usaha, serta penanda baris ongkir, tanpa mengubah transaksi, stok, atau laporan yang ada. Tanpa migrasi ini, pilihan Diantar dan menu Pengiriman tidak muncul, dan kasir tetap berjalan.
 
 Jalankan `202612270003_courier_role.sql` setelah migrasi pengiriman dan sebelum menerbitkan frontend yang memiliki peran Kurir. File ini menambah peran `courier` dan posisi kurir, serta mempersempit akses baca pengaturan dan katalog menjadi admin dan kasir. Frontend lama tetap berjalan setelahnya, tetapi jangan membuat akun kurir sebelum frontend baru terbit, karena frontend lama memperlakukannya sebagai kasir.
+
+Jalankan `202612270004_customer_location.sql` setelah migrasi kurir dan sebelum menerbitkan frontend yang memiliki tombol **Minta titik ke pelanggan**. File ini menambah tautan lokasi untuk pelanggan, penghapusan data penerima, ongkir awal, dan pengiriman untuk transaksi yang sudah dibayar. Transaksi, stok, laporan, dan pengiriman yang ada tidak berubah. Tanpa migrasi ini, keempat fitur itu tidak muncul. Frontend lama tetap berjalan setelahnya.
 
 Langkah lengkapnya, dari pemeriksaan dan cadangan sampai verifikasi, ada di [deploy/README.md](deploy/README.md).
 
@@ -84,10 +87,13 @@ Pemilik usaha otomatis menjadi anggota `admin`. Admin tersebut dapat membuat usa
 - `inventory_value_changes`: perubahan nilai persediaan tanpa perubahan jumlah.
 - `delivery_orders`, `delivery_events`: pengiriman beserta penerima dan tujuannya, dan riwayat statusnya.
 - `courier_positions`: posisi terakhir setiap pengantar. Barisnya dihapus saat kiriman terakhir yang diantarnya berakhir.
+- `delivery_location_links`: tautan sekali pakai untuk pelanggan. Hanya hash tokennya yang disimpan.
 
 Tabel saldo awal, pembelian, dana, aset, dan nilai persediaan hanya dapat dibaca admin, dan hanya ditulis lewat fungsi database: `activate_financial_report`, `update_financial_opening`, `record_stock_purchase`, `cancel_stock_purchase`, `record_financial_entry`, dan `cancel_financial_entry`.
 
-Tabel pengiriman dan posisi tidak dapat dibaca langsung karena memuat alamat pelanggan dan lokasi kurir. Aplikasi memakai `list_deliveries`, `check_deliveries`, `list_delivery_people`, `update_delivery_order`, `assign_delivery`, `set_delivery_status`, `report_courier_position`, `stop_sharing_position`, dan `set_live_location`, yang memeriksa siapa pemanggilnya. Kasir hanya mendapat pengiriman yang dibuatnya atau ditugaskan kepadanya, dan kurir hanya yang ditugaskan kepadanya. `checkout_delivery_sale` menyimpan pembayaran, ongkir, dan pengiriman dalam satu transaksi database. Saat transaksi dibatalkan, pengiriman yang belum berangkat ikut batal.
+Tabel pengiriman dan posisi tidak dapat dibaca langsung karena memuat alamat pelanggan dan lokasi kurir. Aplikasi memakai `list_deliveries`, `check_deliveries`, `list_delivery_people`, `update_delivery_order`, `assign_delivery`, `set_delivery_status`, `report_courier_position`, `stop_sharing_position`, `set_live_location`, `get_sale_delivery`, `create_delivery_order`, `create_location_link`, dan `erase_delivery_recipient`, yang memeriksa siapa pemanggilnya. Kasir hanya mendapat pengiriman yang dibuatnya atau ditugaskan kepadanya, dan kurir hanya yang ditugaskan kepadanya. `checkout_delivery_sale` menyimpan pembayaran, ongkir, dan pengiriman dalam satu transaksi database. Saat transaksi dibatalkan, pengiriman yang belum berangkat ikut batal.
+
+Pelanggan tidak memiliki akun, jadi `read_location_link` dan `submit_customer_location` dapat dipanggil tanpa masuk. Keduanya hanya bekerja dengan token yang masih berlaku, dan token itu hanya membuka nama usaha serta nomor pengiriman. Setelah 20 token salah dalam satu jam, alamat jaringan yang sama ditolak sampai jam itu lewat.
 
 `checkout_sale` menghitung nilai dari harga dan pajak di database dalam rupiah bulat, memeriksa stok, lalu menyimpan transaksi dan pergerakan stok dalam satu transaksi database. `cancel_sale` memerlukan peran admin, alasan pembatalan, dan mengembalikan stok secara atomik. Fungsi admin mengelola pendaftaran dan peran pengguna.
 

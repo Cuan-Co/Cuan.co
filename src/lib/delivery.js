@@ -1,4 +1,4 @@
-import { number } from './format.js';
+import { formatDateTime, number } from './format.js';
 import { distance, isPoint, phoneDigits, placeProblem, placeText, readPlace } from './places.js';
 
 export const STATUS = {
@@ -20,7 +20,8 @@ export function elapsed(date, now = Date.now()) {
 
 const STALE = 2 * 60000;
 const ROUGH_METRES = 100;
-const far = metres => (metres < 1000 ? `${number(Math.round(metres / 10) * 10)} m` : `${number(Math.round(metres / 100) / 10)} km`);
+export const isRough = accuracy => accuracy > ROUGH_METRES;
+export const lengthText = metres => (metres < 1000 ? `${number(Math.round(metres / 10) * 10)} m` : `${number(Math.round(metres / 100) / 10)} km`);
 
 /** The words for a courier's position. An old one is never called the current one. */
 export function positionText(position, place, now = Date.now()) {
@@ -29,15 +30,34 @@ export function positionText(position, place, now = Date.now()) {
   return {
     title: `${now - position.at > STALE ? 'Posisi terakhir' : 'Posisi pengantar'}, ${when}`,
     detail: [
-      isPoint(place) && `${far(distance(position, place))} dari tujuan, garis lurus.`,
-      position.accuracy > ROUGH_METRES && `Akurasi hanya sekitar ${far(position.accuracy)}.`
+      isPoint(place) && `${lengthText(distance(position, place))} dari tujuan, garis lurus.`,
+      isRough(position.accuracy) && `Akurasi hanya sekitar ${lengthText(position.accuracy)}.`
     ].filter(Boolean).join(' ')
   };
+}
+
+const FAR_METRES = 50000;
+/** Metres from the shop to a destination that is unusually far away, otherwise 0. */
+export function farFromShop(place, shop) {
+  const metres = isPoint(place) && isPoint(shop) ? distance(place, shop) : 0;
+  return metres > FAR_METRES ? metres : 0;
+}
+
+/** What became of the link that was made for the customer. Empty without one. */
+export function linkText(link, now = Date.now()) {
+  if (!link) return '';
+  if (link.usedAt) return `Titik dari pelanggan diterima ${formatDateTime(link.usedAt)}${isRough(link.accuracy) ? `, akurasi hanya sekitar ${lengthText(link.accuracy)}` : ''}.`;
+  return Date.parse(link.expiresAt) > now
+    ? `Menunggu titik dari pelanggan. Tautannya berlaku sampai ${formatDateTime(link.expiresAt)}.`
+    : 'Tautan untuk pelanggan sudah berakhir.';
 }
 
 export const EMPTY_DELIVERY = {
   recipient: '', phone: '', address: '', place: '', landmark: '', note: '', contents: '', fee: ''
 };
+
+/** An empty form with the shop's usual fee. */
+export const newDelivery = settings => ({ ...EMPTY_DELIVERY, fee: settings.deliveryFee });
 
 export const toForm = delivery => ({
   ...EMPTY_DELIVERY,
@@ -77,8 +97,9 @@ export const fromRecord = row => ({
   id: row.id, number: row.delivery_number, version: row.version, status: row.status, statusAt: row.status_at,
   saleNumber: row.sale_number, createdAt: row.created_at, createdBy: row.created_by, creatorName: row.creator_name || '',
   courierId: row.courier_id || '', courierName: row.courier_name || '',
-  recipient: row.recipient_name, phone: row.recipient_phone, address: row.address, landmark: row.landmark || '',
+  recipient: row.recipient_name || '', phone: row.recipient_phone || '', address: row.address || '', erasedAt: row.recipient_erased_at || '', landmark: row.landmark || '',
   note: row.note || '', contents: row.contents || '', place: placeOf(row.latitude, row.longitude, row.map_url),
   reason: row.reason || '', receivedBy: row.received_by || '', position: readPosition(row.position), liveUrl: row.live_location_url || '',
+  link: row.location_link ? { expiresAt: row.location_link.expires_at, usedAt: row.location_link.used_at || '', accuracy: row.location_link.accuracy } : null,
   items: (row.items || []).map(line => ({ name: line.name, qty: Number(line.quantity), unit: line.unit }))
 });

@@ -83,7 +83,7 @@ export default function Settings() {
     try {
       await backend.saveSettings(business.id, {
         ...form, ...Object.fromEntries(TEXT_FIELDS.map(name => [name, form[name].trim()])),
-        shopPlace: readPlace(shop), tax: collectsTax ? Number(form.tax) : 0, opening: opening ? saved.opening : Number(form.opening) || 0,
+        shopPlace: readPlace(shop), deliveryFee: form.deliveryFee === '' ? '' : Number(form.deliveryFee), tax: collectsTax ? Number(form.tax) : 0, opening: opening ? saved.opening : Number(form.opening) || 0,
         qrisImageFile: qris.file, removeQrisImage: qris.remove, receiptLogoFile: logo.file, removeReceiptLogo: logo.remove
       });
       notify('Pengaturan tersimpan.');
@@ -123,8 +123,9 @@ export default function Settings() {
           <ImageField label="Gambar QRIS" note="Tampil di layar pembayaran." savedUrl={saved.qrisImageUrl} removable={!!saved.qrisImagePath} value={qris} onChange={setQris} />
         </Group>
         {saved.deliveries && (
-          <Group title="Pengiriman" note="Dipakai sebagai titik ambil setiap pengiriman baru. Pengiriman yang sudah dibuat tidak berubah.">
+          <Group title="Pengiriman" note="Titik lokasi usaha menjadi titik ambil. Perubahan di sini hanya berlaku untuk pengiriman baru.">
             <PlaceField label="Titik lokasi usaha" value={shop} onChange={setShop} needsPoint />
+            {saved.customerLinks && <MoneyField label="Ongkir awal (opsional)" value={form.deliveryFee} onChange={set('deliveryFee')} helperText="Terisi sendiri saat memilih Diantar. Kasir tetap bisa mengubahnya." />}
           </Group>
         )}
         <Box sx={{ pl: { md: '280px' }, pb: 3.5 }}>

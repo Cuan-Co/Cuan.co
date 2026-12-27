@@ -5,9 +5,11 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { backend } from '#backend';
 import { AppContext } from './app-context.js';
 import { authErrorText, codeErrorText, isDuplicateEmail } from './lib/errors.js';
+import { useCustomerToken } from './lib/routes.js';
 import { AuthForm, BusinessCreate, BusinessPicker, CodeForm, Gate, Loading } from './pages/Access.jsx';
 
 const Shell = lazy(() => import('./components/Shell.jsx'));
+const CustomerLocation = lazy(() => import('./pages/CustomerLocation.jsx'));
 
 const APPROVAL = {
   pending: ['Pendaftaran sedang ditinjau', 'Admin sedang meninjau pendaftaran Anda. Setelah disetujui, Anda bisa langsung memakai aplikasi.'],
@@ -15,7 +17,14 @@ const APPROVAL = {
   none: ['Akun belum terhubung', 'Hubungi admin usaha untuk menghubungkan akun Anda.']
 };
 
+/** Customers open their link without an account, so it comes before the login check. */
 export default function App() {
+  const token = useCustomerToken();
+  if (token === null) return <ShopApp />;
+  return <Suspense fallback={<Loading message="Membuka tautan…" />}><CustomerLocation key={token} token={token} /></Suspense>;
+}
+
+function ShopApp() {
   const [view, setView] = useState({ kind: 'loading', message: 'Menyiapkan aplikasi…' });
   const [user, setUser] = useState(null);
   const [memberships, setMemberships] = useState([]);

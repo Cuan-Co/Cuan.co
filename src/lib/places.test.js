@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { distance, mapsLink, mapUrl, placeProblem, readPlace, routeUrl, whatsappUrl } from './places.js';
-import { elapsed, EMPTY_DELIVERY, formProblems, fromRecord, positionText, readPosition, toForm, toRecord } from './delivery.js';
+import { elapsed, EMPTY_DELIVERY, farFromShop, formProblems, fromRecord, linkText, newDelivery, positionText, readPosition, toForm, toRecord } from './delivery.js';
 import { allowedRoutes } from './routes.js';
 
 const jakarta = { lat: -6.2, lng: 106.816666 };
@@ -49,6 +49,10 @@ describe('links', () => {
   });
   it.each([['0812-3456-7890', '6281234567890'], ['+62 812 3456 7890', '6281234567890'], ['6281234567890', '6281234567890'], ['81234567890', '6281234567890'], ['+6591234567', '6591234567'], ['+81312345678', '81312345678']])('opens WhatsApp for %s', (phone, digits) => {
     expect(whatsappUrl(phone)).toBe(`https://wa.me/${digits}`);
+  });
+  it('puts a message into the WhatsApp address without breaking its links', () => {
+    const message = 'Buka tautan ini: https://toko.test/#/lokasi/ab?x=1&y=2';
+    expect(new URL(whatsappUrl('081234567890', message)).searchParams.get('text')).toBe(message);
   });
 });
 
@@ -107,4 +111,33 @@ describe('courier position', () => {
     expect(pages('cashier', false)).toEqual(['kasir', 'transaksi']);
     expect(pages('admin')).toHaveLength(9);
   });
+});
+
+it('FR-15: finds destinations more than 50 km from the shop', () => {
+  expect(farFromShop({ lat: -7.2575, lng: 112.7521 }, jakarta)).toBeGreaterThan(600000);
+  expect(farFromShop({ lat: -6.2, lng: 107.26 }, jakarta)).toBe(0);
+  expect(farFromShop({ lat: -6.2, lng: 107.28 }, jakarta)).toBeGreaterThan(50000);
+  expect(farFromShop({ url: 'https://maps.app.goo.gl/x' }, jakarta)).toBe(0);
+  expect(farFromShop({ lat: 1, lng: 1 }, null)).toBe(0);
+});
+
+it('FR-08: fills in the usual fee, which may be empty or free', () => {
+  expect(newDelivery({ deliveryFee: 12000 })).toEqual({ ...EMPTY_DELIVERY, fee: 12000 });
+  expect(formProblems(newDelivery({ deliveryFee: '' }), { withGoods: true, withFee: true })).toHaveProperty('fee');
+  expect(formProblems(newDelivery({ deliveryFee: 0 }), { withGoods: true, withFee: true })).not.toHaveProperty('fee');
+});
+
+it('tells what became of the customer link', () => {
+  const now = Date.parse('2026-12-27T05:00:00Z');
+  const link = { expiresAt: '2026-12-28T05:00:00Z', usedAt: '', accuracy: null };
+  expect(linkText(null, now)).toBe('');
+  expect(linkText(link, now)).toMatch(/^Menunggu titik dari pelanggan.*28 Des 2026/);
+  expect(linkText(link, now + 86400000)).toBe('Tautan untuk pelanggan sudah berakhir.');
+  expect(linkText({ ...link, usedAt: '2026-12-27T06:00:00Z', accuracy: 12 }, now)).toMatch(/^Titik dari pelanggan diterima 27 Des 2026, 13[.:]00\.$/);
+  expect(linkText({ ...link, usedAt: '2026-12-27T06:00:00Z', accuracy: 900 }, now)).toContain('akurasi hanya sekitar 900 m.');
+});
+
+it('NFR-05: reads a delivery whose recipient was erased as empty text', () => {
+  expect(fromRecord({ recipient_name: null, recipient_phone: null, address: null, recipient_erased_at: '2026-12-27T05:00:00Z' }))
+    .toMatchObject({ recipient: '', phone: '', address: '', place: null, erasedAt: '2026-12-27T05:00:00Z' });
 });

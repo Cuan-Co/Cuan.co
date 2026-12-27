@@ -24,7 +24,7 @@ import ItemForm from '../components/ItemForm.jsx';
 import ItemPhoto from '../components/ItemPhoto.jsx';
 import { LedgerRow, TearLine } from '../components/Paper.jsx';
 import { ReceiptDialog } from '../components/Receipt.jsx';
-import { EMPTY_DELIVERY, feeOf, formProblems } from '../lib/delivery.js';
+import { feeOf, formProblems, newDelivery } from '../lib/delivery.js';
 import { cash, minus, number } from '../lib/format.js';
 import { cartProblem, cartTotals, changeQuantity, quantityStep, sum, tracksStock } from '../lib/pos.js';
 import { brand } from '../theme.js';
@@ -244,7 +244,7 @@ export default function Pos() {
       {paying && <Checkout totals={totals} onClose={() => setPaying(false)} onPaid={sale => { setPaying(false); setCartOpen(false); setReceipt(sale); }} />}
       {form && (
         <DeliveryForm
-          title="Data kirim" submitLabel="Simpan data kirim" initial={delivery || EMPTY_DELIVERY} strict={form.strict}
+          title="Data kirim" submitLabel="Simpan data kirim" initial={delivery || newDelivery(data.settings)} strict={form.strict}
           hasGoods={cart.length > 0} withFee onSave={next => { setDelivery(next); setForm(null); }} onClose={closeForm}
         />
       )}
