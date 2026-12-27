@@ -82,7 +82,7 @@ async function createBusiness(name) {
 async function loadBusiness(businessId) {
   const results = await Promise.all([
     client.from('businesses').select('id, name').eq('id', businessId).single(),
-    client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind').eq('business_id', businessId).single(),
+    client.from('business_settings').select('tax_percent, opening_cash, qris_image_path, receipt_logo_path, receipt_tagline, receipt_address, receipt_phone, receipt_footer, receipt_show_cashier, receipt_show_date, tax_kind').eq('business_id', businessId).single(),
     client.from('catalog_items').select('*').eq('business_id', businessId).order('name').limit(1000),
     loadSales(businessId),
     loadExpenses(businessId)
@@ -92,10 +92,10 @@ async function loadBusiness(businessId) {
     results[1] = await client.from('business_settings').select('*').eq('business_id', businessId).single();
   }
   if (results[1].error && /receipt_(logo_path|tagline|address|phone|footer|show_cashier|show_date)/i.test(results[1].error.message || '')) {
-    results[1] = await client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash, qris_image_path').eq('business_id', businessId).single();
+    results[1] = await client.from('business_settings').select('tax_percent, opening_cash, qris_image_path').eq('business_id', businessId).single();
   }
   if (results[1].error && /qris_image_path/i.test(results[1].error.message || '')) {
-    results[1] = await client.from('business_settings').select('tax_percent, max_discount_percent, opening_cash').eq('business_id', businessId).single();
+    results[1] = await client.from('business_settings').select('tax_percent, opening_cash').eq('business_id', businessId).single();
   }
   const business = result(results[0]);
   const settings = result(results[1]);
@@ -122,7 +122,6 @@ async function loadBusiness(businessId) {
         name: business.name,
         tax: number(settings.tax_percent),
         taxKind: settings.tax_kind || '',
-        maxDiscount: number(settings.max_discount_percent),
         opening: number(settings.opening_cash),
         qrisImagePath: settings.qris_image_path || '',
         qrisImageUrl,
@@ -305,7 +304,6 @@ async function saveSettings(businessId, settings) {
     result(await client.from('business_settings').update({
       tax_percent: settings.tax,
       tax_kind: settings.taxKind || null,
-      max_discount_percent: settings.maxDiscount,
       opening_cash: settings.opening,
       qris_image_path: qrisImagePath || null,
       receipt_logo_path: receiptLogoPath || null,

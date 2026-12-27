@@ -21,7 +21,8 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 15. Jalankan `migrations/202612240002_scope_registrations_to_business.sql`.
 16. Jalankan `migrations/202612250001_financial_records.sql`.
 17. Jalankan `migrations/202612250002_financial_report.sql`.
-18. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+18. Jalankan `migrations/202612270001_remove_discount_cap.sql`.
+19. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Langkah di atas hanya untuk proyek baru yang masih kosong. Pada proyek yang sudah dipakai, jangan menjalankan ulang migrasi lama. Jalankan hanya file migrasi yang belum pernah diterapkan.
 
@@ -30,6 +31,8 @@ Pada proyek yang sudah dipakai, jalankan `202612240002_scope_registrations_to_bu
 Jalankan `202612250001_financial_records.sql` sebelum menerbitkan frontend yang memakai saldo awal neraca dan pembelian stok. Frontend lama tetap berjalan setelah migrasi ini. File ini mengganti fungsi `adjust_stock` dan `cancel_sale`, jadi simpan dulu definisi kedua fungsi itu dari proyek dan bandingkan dengan versi di repositori.
 
 Lalu jalankan `202612250002_financial_report.sql`. File ini menambah fungsi laporan keuangan, kunci periode, dan kode akun, tanpa mengubah data yang ada.
+
+Jalankan `202612270001_remove_discount_cap.sql` sebelum menerbitkan frontend yang memakai diskon persen di keranjang. File ini mengubah batas diskon semua usaha menjadi 100%, karena batas itu tidak lagi ada di Pengaturan. Tanpa migrasi ini, diskon di atas batas lama ditolak saat transaksi disimpan. Frontend lama tetap berjalan setelahnya.
 
 Langkah lengkapnya, dari pemeriksaan dan cadangan sampai verifikasi, ada di [deploy/README.md](deploy/README.md).
 

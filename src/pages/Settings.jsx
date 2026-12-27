@@ -72,14 +72,14 @@ export default function Settings() {
     event.preventDefault();
     if (busy) return;
     if (!form.name.trim()) { setProblem('Nama usaha wajib diisi.'); return; }
-    if ((collectsTax && badPercent(form.tax)) || badPercent(form.maxDiscount)) { setProblem('Pajak dan diskon maksimal harus antara 0 dan 100.'); return; }
+    if (collectsTax && badPercent(form.tax)) { setProblem('Pajak harus antara 0 dan 100.'); return; }
     if (taxProblem) { setProblem(taxProblem); return; }
     setBusy(true);
     setProblem('');
     try {
       await backend.saveSettings(business.id, {
         ...form, ...Object.fromEntries(TEXT_FIELDS.map(name => [name, form[name].trim()])),
-        tax: collectsTax ? Number(form.tax) : 0, maxDiscount: Number(form.maxDiscount), opening: opening ? saved.opening : Number(form.opening) || 0,
+        tax: collectsTax ? Number(form.tax) : 0, opening: opening ? saved.opening : Number(form.opening) || 0,
         qrisImageFile: qris.file, removeQrisImage: qris.remove, receiptLogoFile: logo.file, removeReceiptLogo: logo.remove
       });
       notify('Pengaturan tersimpan.');
@@ -105,7 +105,6 @@ export default function Settings() {
             </TextField>
             {collectsTax && percent('tax', 'Persentase pajak', 0.1)}
           </Stack>
-          {percent('maxDiscount', 'Diskon maksimal', 1)}
           <MoneyField label="Saldo kas awal" value={opening ? saved.opening : form.opening} onChange={set('opening')} disabled={!!opening} helperText={opening ? 'Sekarang memakai kas tunai di Saldo awal neraca, di bawah halaman ini.' : ''} />
         </Group>
         <Group title="Struk" note="Tampil saat struk dibuka atau dicetak. Kolom kosong tidak dicetak.">

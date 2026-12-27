@@ -18,12 +18,12 @@ import Remove from '@mui/icons-material/Remove';
 import Search from '@mui/icons-material/Search';
 import { useApp } from '../app-context.js';
 import Checkout from '../components/Checkout.jsx';
-import { EmptyState, MoneyField } from '../components/common.jsx';
+import { EmptyState, PercentField } from '../components/common.jsx';
 import ItemForm from '../components/ItemForm.jsx';
 import ItemPhoto from '../components/ItemPhoto.jsx';
 import { LedgerRow, TearLine } from '../components/Paper.jsx';
 import { ReceiptDialog } from '../components/Receipt.jsx';
-import { cash, number } from '../lib/format.js';
+import { cash, minus, number } from '../lib/format.js';
 import { cartProblem, cartTotals, changeQuantity, quantityStep, sum, tracksStock } from '../lib/pos.js';
 import { brand } from '../theme.js';
 
@@ -78,14 +78,14 @@ function CartLine({ item, qty, onChange, onRemove }) {
 }
 
 function Cart({ totals, onPay, onClose }) {
-  const { data, cart, setCart, discount, setDiscount, emptyCart, notify } = useApp();
+  const { data, cart, setCart, discountPercent, setDiscountPercent, emptyCart, notify } = useApp();
   const count = sum(cart, line => line.qty);
   const change = (item, by) => {
     const next = changeQuantity(cart, item, by);
     if (next.problem) notify(next.problem, 'error');
     setCart(next.cart);
   };
-  const tooMuch = Number(discount) > totals.maxDiscount;
+  const tooMuch = Number(discountPercent) > 100;
   return (
     <Box component="section" aria-label="Keranjang" sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: '#fff' }}>
       <Stack direction="row" sx={{ alignItems: 'center', px: 2, pt: 1, minHeight: 52 }}>
@@ -103,13 +103,14 @@ function Cart({ totals, onPay, onClose }) {
       <TearLine sx={{ mx: 2 }} />
       <Box sx={{ px: 2, py: 1.25 }}>
         <LedgerRow label="Subtotal" value={cash(totals.subtotal)} />
-        <Stack direction="row" sx={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 2, py: 0.5 }}>
+        <Stack direction="row" sx={{ alignItems: 'flex-start', gap: 1.5, py: 0.5 }}>
           <Box component="label" htmlFor="discount" sx={{ color: 'text.secondary', pt: 1.25 }}>Diskon</Box>
-          <MoneyField
-            id="discount" fullWidth={false} sx={{ width: 170 }} value={discount || ''} onChange={value => setDiscount(Number(value))} disabled={!cart.length}
-            error={tooMuch} helperText={tooMuch ? `Maksimal ${cash(totals.maxDiscount)}` : ''} onBlur={() => setDiscount(totals.discount)}
-            slotProps={{ htmlInput: { style: { textAlign: 'right' } } }}
+          <PercentField
+            id="discount" fullWidth={false} sx={{ width: 104 }} value={discountPercent} onChange={setDiscountPercent} disabled={!cart.length}
+            error={tooMuch} helperText={tooMuch ? 'Maksimal 100%' : ''} onBlur={() => setDiscountPercent(String(totals.discountPercent || ''))}
+            slotProps={{ htmlInput: { style: { textAlign: 'right' } }, formHelperText: { sx: { mx: 0, whiteSpace: 'nowrap' } } }}
           />
+          <Box sx={{ flex: 1, pt: 1.25, fontSize: '0.9375rem', textAlign: 'right', whiteSpace: 'nowrap' }}>{minus(totals.discount)}</Box>
         </Stack>
         {data.settings.tax > 0 && <LedgerRow label={`Pajak ${number(data.settings.tax)}%`} value={cash(totals.tax)} />}
       </Box>
@@ -130,7 +131,7 @@ function Cart({ totals, onPay, onClose }) {
 }
 
 export default function Pos() {
-  const { data, isAdmin, cart, setCart, discount, notify } = useApp();
+  const { data, isAdmin, cart, setCart, discountPercent, notify } = useApp();
   const wide = useMediaQuery('(min-width: 900px)');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(ALL);
@@ -144,7 +145,7 @@ export default function Pos() {
   const words = query.trim().toLowerCase();
   const shown = active.filter(item => (category === ALL || item.category === category)
     && `${item.name} ${item.code} ${item.category} ${item.type}`.toLowerCase().includes(words));
-  const totals = cartTotals(cart, data.items, discount, data.settings);
+  const totals = cartTotals(cart, data.items, discountPercent, data.settings);
   const quantities = new Map(cart.map(line => [line.id, line.qty]));
 
   const add = item => {

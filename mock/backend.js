@@ -27,7 +27,7 @@ const items = [
   item(7, 'Setrika', 'Jasa', 'Layanan', 'jam', 25000, 0),
   item(8, 'Teh celup isi 25', 'Barang', 'Minuman', 'kotak', 7500, 5900, 18, 5)
 ];
-const settings = { name: 'Toko Contoh', tax: 0, taxKind: 'none', maxDiscount: 20, opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true };
+const settings = { name: 'Toko Contoh', tax: 0, taxKind: 'none', opening: 250000, qrisImagePath: '', qrisImageUrl: '', receiptLogoPath: '', receiptLogoUrl: '', receiptTagline: '', receiptAddress: 'Jl. Contoh No. 1', receiptPhone: '', receiptFooter: 'Terima kasih telah berbelanja!', receiptShowCashier: true, receiptShowDate: true };
 let sales = [];
 let serial = 0;
 const sell = (lines, method, discount, received, date, userId) => {
