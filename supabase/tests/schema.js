@@ -9,7 +9,9 @@ export const SUPABASE = `
   create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid, bucket_id text, name text);
+  create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, updated_at timestamptz default now(), unique (bucket_id, name));
+  alter table storage.objects enable row level security;
+  grant all on storage.objects to anon, authenticated;
   create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;
 `;
 

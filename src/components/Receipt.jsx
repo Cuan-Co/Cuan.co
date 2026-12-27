@@ -12,11 +12,11 @@ import { backend } from '#backend';
 import { useApp } from '../app-context.js';
 import { newDelivery, STATUS, toRecord } from '../lib/delivery.js';
 import { deliveryErrorText } from '../lib/errors.js';
-import { cash, formatDate, number } from '../lib/format.js';
-import { sum } from '../lib/pos.js';
+import { receiptContent } from '../lib/receipt.js';
 import { hrefFor } from '../lib/routes.js';
 import DeliveryForm from './DeliveryForm.jsx';
 import { ReceiptPaper, TearLine } from './Paper.jsx';
+import { SendReceiptButton, SendReceiptForm, useSendReceipt } from './SendReceipt.jsx';
 
 const Row = ({ label, value, strong }) => (
   <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1.5, py: 0.25, fontWeight: strong ? 700 : 400, fontSize: strong ? '1.0625rem' : 'inherit' }}>
@@ -26,41 +26,26 @@ const Row = ({ label, value, strong }) => (
 
 export function Receipt({ sale }) {
   const { data: { settings }, user } = useApp();
-  const ownName = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Kasir').trim();
-  const goods = sale.items.filter(line => !line.deliveryFee);
-  const fee = sum(sale.items, line => (line.deliveryFee ? line.line : 0));
-  const cashier = sale.cashierName || (sale.createdBy === user.id ? ownName : 'Kasir');
+  const { shop, header, facts, goods, totals, footer } = receiptContent(sale, settings, user);
   return (
     <Box sx={{ fontSize: '0.8125rem', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
       <Box sx={{ textAlign: 'center', whiteSpace: 'pre-line' }}>
         {settings.receiptLogoUrl && <Box component="img" src={settings.receiptLogoUrl} alt="" width={130} height={65} sx={{ objectFit: 'contain' }} />}
-        <Box sx={{ fontWeight: 700, fontSize: '1.0625rem' }}>{settings.name}</Box>
-        {settings.receiptTagline && <div>{settings.receiptTagline}</div>}
-        {settings.receiptAddress && <div>{settings.receiptAddress}</div>}
-        {settings.receiptPhone && <div>{settings.receiptPhone}</div>}
+        <Box sx={{ fontWeight: 700, fontSize: '1.0625rem' }}>{shop}</Box>
+        {header.map((text, index) => <div key={index}>{text}</div>)}
       </Box>
       <TearLine sx={{ my: 1.25 }} />
-      {settings.receiptShowDate && <Row label="Tanggal" value={formatDate(sale.date, { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} />}
-      {settings.receiptShowCashier && <Row label="Kasir" value={cashier} />}
-      <Row label="No. transaksi" value={sale.id} />
-      {sale.status === 'Dibatalkan' && <Row strong label="Status" value="Dibatalkan" />}
-      {sale.status === 'Dibatalkan' && sale.reason && <Row label="Alasan" value={sale.reason} />}
+      {facts.map(fact => <Row key={fact.label} {...fact} />)}
       <TearLine sx={{ my: 1.25 }} />
-      {goods.map((line, index) => (
+      {goods.map(({ name, ...line }, index) => (
         <Box key={index} sx={{ mb: 0.75 }}>
-          <div>{line.name}</div>
-          <Row label={`${number(line.qty)} x ${cash(line.price)}`} value={cash(line.line)} />
+          <div>{name}</div>
+          <Row {...line} />
         </Box>
       ))}
       {goods.length > 0 && <TearLine sx={{ my: 1.25 }} />}
-      {goods.length > 0 && <Row label="Subtotal" value={cash(sale.subtotal - fee)} />}
-      {sale.discount > 0 && <Row label="Diskon" value={`-${cash(sale.discount)}`} />}
-      {fee > 0 && <Row label="Ongkos kirim" value={cash(fee)} />}
-      {sale.tax > 0 && <Row label="Pajak" value={cash(sale.tax)} />}
-      <Row strong label="Total" value={cash(sale.total)} />
-      <Row label={sale.method} value={cash(sale.received)} />
-      {sale.method === 'Tunai' && <Row label="Kembalian" value={cash(sale.change)} />}
-      {settings.receiptFooter && <Box sx={{ textAlign: 'center', whiteSpace: 'pre-line', mt: 2 }}>{settings.receiptFooter}</Box>}
+      {totals.map(line => <Row key={line.label} {...line} />)}
+      {footer && <Box sx={{ textAlign: 'center', whiteSpace: 'pre-line', mt: 2 }}>{footer}</Box>}
     </Box>
   );
 }
@@ -86,6 +71,10 @@ export function ReceiptDialog({ sale, justPaid, onClose }) {
   const { data: { settings }, notify } = useApp();
   const [delivery, setDelivery] = useSaleDelivery(sale, justPaid);
   const [filling, setFilling] = useState(false);
+  const send = useSendReceipt(sale);
+  // One filled button at a time: the step the cashier most likely takes next.
+  const next = send.active && !send.opened ? 'send' : delivery?.canOpen ? 'deliver' : justPaid ? 'close' : 'print';
+  const look = step => (next === step ? 'contained' : 'outlined');
   const hasGoods = sale.items.some(line => !line.deliveryFee);
   const create = async form => {
     let number;
@@ -100,13 +89,15 @@ export function ReceiptDialog({ sale, justPaid, onClose }) {
         <DialogTitle id="receipt-title">{justPaid ? 'Transaksi tersimpan' : 'Struk transaksi'}</DialogTitle>
         <DialogContent sx={{ bgcolor: 'background.default', py: '20px !important' }}>
           {delivery && <Typography role="status" sx={{ mb: 2 }}>{justPaid ? `Pengiriman ${delivery.number} dibuat dan menunggu pengantar.` : `Pengiriman ${delivery.number}, ${STATUS[delivery.status].toLowerCase()}.`}</Typography>}
+          {send.active && <SendReceiptForm send={send} />}
           <ReceiptPaper sx={{ maxWidth: 320, mx: 'auto', px: 2.5, pt: 2.5 }}><Box sx={{ pb: 2 }}><Receipt sale={sale} /></Box></ReceiptPaper>
         </DialogContent>
         <DialogActions disableSpacing sx={{ pt: '16px !important', flexWrap: 'wrap', gap: 1.5, '& > button:not(.MuiButton-fullWidth)': { flex: { xs: 1, sm: 'none' }, px: { xs: 1, sm: 2 } } }}>
-          {delivery?.canOpen && <Button fullWidth variant="contained" href={hrefFor('pengiriman', delivery.number)}>Proses pengiriman</Button>}
+          {delivery?.canOpen && <Button fullWidth variant={look('deliver')} href={hrefFor('pengiriman', delivery.number)}>Proses pengiriman</Button>}
           {delivery === null && <Button fullWidth variant="outlined" onClick={() => setFilling(true)}>Buat pengiriman</Button>}
-          <Button startIcon={<Print />} variant={justPaid || delivery?.canOpen ? 'outlined' : 'contained'} onClick={() => window.print()}>Cetak struk</Button>
-          <Button variant={justPaid && !delivery ? 'contained' : 'text'} onClick={onClose}>{justPaid ? 'Transaksi baru' : 'Tutup'}</Button>
+          <SendReceiptButton send={send} primary={next === 'send'} />
+          <Button startIcon={<Print />} variant={look('print')} onClick={() => window.print()}>Cetak struk</Button>
+          <Button variant={next === 'close' ? 'contained' : 'text'} onClick={onClose}>{justPaid ? 'Transaksi baru' : 'Tutup'}</Button>
         </DialogActions>
       </Dialog>
       {filling && (

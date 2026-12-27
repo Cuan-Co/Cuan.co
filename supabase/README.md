@@ -25,7 +25,8 @@ Backend memakai PostgreSQL terkelola Supabase. Setiap usaha memiliki ruang data 
 19. Jalankan `migrations/202612270002_delivery_orders.sql`.
 20. Jalankan `migrations/202612270003_courier_role.sql`.
 21. Jalankan `migrations/202612270004_customer_location.sql`.
-22. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
+22. Jalankan `migrations/202612270005_sale_receipts.sql`.
+23. Buka **Authentication → Sign In / Providers → Email** dan pastikan provider Email aktif. Matikan **Confirm email** supaya akun dapat langsung masuk tanpa membuka email.
 
 Langkah di atas hanya untuk proyek baru yang masih kosong. Pada proyek yang sudah dipakai, jangan menjalankan ulang migrasi lama. Jalankan hanya file migrasi yang belum pernah diterapkan.
 
@@ -42,6 +43,8 @@ Jalankan `202612270002_delivery_orders.sql` setelah semua migrasi di atas dan se
 Jalankan `202612270003_courier_role.sql` setelah migrasi pengiriman dan sebelum menerbitkan frontend yang memiliki peran Kurir. File ini menambah peran `courier` dan posisi kurir, serta mempersempit akses baca pengaturan dan katalog menjadi admin dan kasir. Frontend lama tetap berjalan setelahnya, tetapi jangan membuat akun kurir sebelum frontend baru terbit, karena frontend lama memperlakukannya sebagai kasir.
 
 Jalankan `202612270004_customer_location.sql` setelah migrasi kurir dan sebelum menerbitkan frontend yang memiliki tombol **Minta titik ke pelanggan**. File ini menambah tautan lokasi untuk pelanggan, penghapusan data penerima, ongkir awal, dan pengiriman untuk transaksi yang sudah dibayar. Transaksi, stok, laporan, dan pengiriman yang ada tidak berubah. Tanpa migrasi ini, keempat fitur itu tidak muncul. Frontend lama tetap berjalan setelahnya.
+
+Jalankan `202612270005_sale_receipts.sql` sebelum menerbitkan frontend yang memiliki tombol **Kirim WhatsApp** di struk. File ini menambah bucket privat `sale-receipts` beserta aturan aksesnya, tanpa mengubah tabel atau data yang ada. Tanpa migrasi ini, tombolnya tetap muncul tetapi link struk gagal dibuat, sedangkan pembayaran dan cetak struk tetap berjalan. Langkah dan daftar ujinya ada di [deploy/struk-whatsapp.md](deploy/struk-whatsapp.md).
 
 Langkah lengkapnya, dari pemeriksaan dan cadangan sampai verifikasi, ada di [deploy/README.md](deploy/README.md).
 
@@ -112,5 +115,7 @@ File `src/backend/supabase.js` berisi URL proyek dan **publishable key** untuk f
 Admin mengatur QRIS statis di menu **Pengaturan** dengan mengunggah gambar QRIS merchant. Gambar disimpan di bucket privat dan hanya anggota usaha yang dapat membacanya. Kasir tetap perlu memastikan dana masuk secara manual; transaksi QRIS dinamis dan verifikasi otomatis memerlukan integrasi payment gateway.
 
 Admin juga mengatur struk di menu **Pengaturan**: logo, slogan, alamat, nomor telepon, pesan penutup, serta tampilan nama kasir dan waktu transaksi. Migrasi `20261220072342_custom_receipt_settings.sql` menyimpan pengaturan struk dan nama kasir di Supabase.
+
+Struk PDF untuk pelanggan disimpan di bucket privat `sale-receipts`, satu file per transaksi. Admin dapat menyimpan struk semua transaksi usahanya, dan kasir hanya transaksi yang dibuatnya. Pelanggan membukanya lewat link yang berlaku 30 hari, tanpa akun. Siapa pun yang memegang link itu dapat membukanya, dan link hanya dapat ditarik dengan menghapus filenya di **Storage**. Saat struk lain dikirim, aplikasi menghapus file berumur lebih dari 30 hari yang dapat diakses pengirimnya, dengan nama dari `list_expired_receipts`. Nomor WhatsApp pelanggan tidak disimpan.
 
 GitHub Pages hanya melayani frontend statis. Database dan backend berjalan di Supabase.

@@ -211,6 +211,8 @@ const methods = {
     const locked = books.opening && sale.date > books.opening.date && keyDate(sale.date) <= lockedThrough();
     Object.assign(sale, { status: 'Dibatalkan', reason, cancelledAt: new Date().toISOString(), returnedOn: locked ? today() : '' });
   },
+  // The link only opens in this browser, until the page is reloaded.
+  shareReceipt: (_businessId, _sale, file) => ({ url: URL.createObjectURL(file), expiresAt: new Date(Date.now() + 30 * DAY).toISOString() }),
   listDeliveries: (_businessId, range) => {
     const own = visibleDeliveries();
     if (query.has('empty')) return [];

@@ -1,5 +1,6 @@
 import { client, data } from './supabase.js';
 import { attachPhotoUrls, saveItemPhoto } from './photos.js';
+import { shareReceipt } from './receipts.js';
 import { imageProblem } from '../lib/images.js';
 
 function unwrap({ data: value, error }) {
@@ -9,6 +10,7 @@ function unwrap({ data: value, error }) {
 
 export const backend = {
   ...data,
+  shareReceipt,
 
   getSession: async () => unwrap(await client.auth.getSession()).session,
   // Supabase holds its auth lock while this callback runs, so the work is deferred.
