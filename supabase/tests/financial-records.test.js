@@ -323,3 +323,17 @@ describe('tax type', () => {
     expect(await kindOf(await sell(item, 1))).toBeNull();
   });
 });
+
+describe('discount', () => {
+  it('is no longer held back by a maximum saved before it left Settings', async () => {
+    const item = await addItem();
+    await stock(item, 5);
+    await d.rows('update public.business_settings set max_discount_percent = 5 where business_id = $1', [shop]);
+    const { subtotal } = await sell(item, 1);
+    const half = () => sell(item, 1, { discount: subtotal / 2, who: cashier });
+    await expect(half()).rejects.toMatchObject({ code: '22023' });
+    await d.apply('202612270001_remove_discount_cap.sql');
+    expect(await half()).toMatchObject({ discount: subtotal / 2, total: subtotal / 2 });
+    await expect(sell(item, 1, { discount: subtotal + 1 })).rejects.toMatchObject({ code: '22023' });
+  });
+});

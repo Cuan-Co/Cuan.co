@@ -24,7 +24,7 @@ it('loads a business and signs product photos', async () => {
   const count = { 'content-range': '0-0/1' };
   routes = {
     'GET /rest/v1/businesses': { body: { id: 'b1', name: 'Toko' } },
-    'GET /rest/v1/business_settings': { body: { tax_percent: '11', max_discount_percent: '0', opening_cash: '5000' } },
+    'GET /rest/v1/business_settings': { body: { tax_percent: '11', opening_cash: '5000' } },
     'GET /rest/v1/catalog_items': { body: [{ id: 'i1', code: 'A', name: 'Teh', item_type: 'product', price: '7500.00', unit_cost: '5000', tracks_stock: true, stock_qty: '3', minimum_stock: '1', is_active: true, image_path: 'b1/i1/x.png' }] },
     'GET /rest/v1/sales': { headers: count, body: [{ id: 's1', sale_number: 'TRX-1', created_at: '2026-12-24T01:00:00Z', payment_method: 'cash', total: '7500', status: 'completed', sale_items: [] }] },
     'GET /rest/v1/expenses': { headers: count, body: [{ id: 'e1', spent_at: '2026-12-24T05:00:00Z', category: 'Umum', description: 'x', amount: '10', payment_method: 'non_cash' }] },
@@ -32,7 +32,7 @@ it('loads a business and signs product photos', async () => {
   };
   const { business, data } = await backend.loadBusiness('b1');
   expect(business.name).toBe('Toko');
-  expect(data.settings).toMatchObject({ tax: 11, maxDiscount: 0, opening: 5000 });
+  expect(data.settings).toMatchObject({ tax: 11, opening: 5000 });
   expect(data.items[0]).toMatchObject({ type: 'Barang', price: 7500, stock: 3 });
   expect(data.items[0].imageUrl).toContain('/object/sign/x?token=t');
   expect(data.sales[0]).toMatchObject({ id: 'TRX-1', method: 'Tunai', status: 'Selesai' });

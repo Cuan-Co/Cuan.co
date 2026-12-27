@@ -71,6 +71,25 @@ export function MoneyField({ value, onChange, slotProps, ...props }) {
   );
 }
 
+/** Percentage input with up to two decimals. Shows 12,5 while the value stays the string "12.5". */
+export function PercentField({ value, onChange, slotProps, ...props }) {
+  return (
+    <TextField
+      {...props}
+      value={String(value).replace('.', ',')}
+      onChange={event => {
+        const text = event.target.value.replace(/[^\d.,]/g, '').replace(',', '.');
+        if (/^\d{0,3}(\.\d{0,2})?$/.test(text)) onChange(text);
+      }}
+      slotProps={{
+        ...slotProps,
+        input: { endAdornment: <InputAdornment position="end">%</InputAdornment>, ...slotProps?.input },
+        htmlInput: { inputMode: 'decimal', autoComplete: 'off', ...slotProps?.htmlInput }
+      }}
+    />
+  );
+}
+
 export function DateRange({ from, to, onChange, latest, disabled }) {
   const field = (label, name, value, limits) => (
     <TextField

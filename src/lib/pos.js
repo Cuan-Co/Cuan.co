@@ -8,15 +8,17 @@ export const quantityStep = item => (item.type === 'Jasa' ? 0.5 : 1);
 
 export const lineTotal = (price, qty) => Math.round(price * qty);
 
+// Whole hundredths of a percent keep the half-rupiah cases exact.
+const percentOf = (amount, percent) => Math.round(amount * Math.round((Number(percent) || 0) * 100) / 10000);
+
 // checkout_sale in Supabase must round the same way, or exact cash is rejected.
-export function cartTotals(cart, items, discount, settings) {
+export function cartTotals(cart, items, discountPercent, settings) {
   const priceOf = new Map(items.map(item => [item.id, item.price]));
   const subtotal = sum(cart, line => lineTotal(priceOf.get(line.id) || 0, line.qty));
-  const maxDiscount = Math.floor(subtotal * Number(settings.maxDiscount ?? 100) / 100);
-  const applied = Math.min(Math.max(0, Number(discount) || 0), maxDiscount);
-  // Whole hundredths of a percent keep the half-rupiah cases exact.
-  const tax = Math.round((subtotal - applied) * Math.round((Number(settings.tax) || 0) * 100) / 10000);
-  return { subtotal, maxDiscount, discount: applied, tax, total: subtotal - applied + tax };
+  const percent = Math.min(Math.max(0, Number(discountPercent) || 0), 100);
+  const discount = percentOf(subtotal, percent);
+  const tax = percentOf(subtotal - discount, settings.tax);
+  return { subtotal, discountPercent: percent, discount, tax, total: subtotal - discount + tax };
 }
 
 /** Returns { cart } with the change applied, or { cart, problem } when stock does not allow it. */

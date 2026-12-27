@@ -7,19 +7,19 @@ const items = [rice, ironing];
 
 describe('cartTotals', () => {
   const cart = [{ id: 'a', qty: 2 }, { id: 'b', qty: 0.5 }];
-  it('applies discount before tax', () => {
-    expect(cartTotals(cart, items, 2500, { tax: 10, maxDiscount: 100 }))
-      .toEqual({ subtotal: 32500, maxDiscount: 32500, discount: 2500, tax: 3000, total: 33000 });
+  it('takes the discount as a percentage, before tax', () => {
+    expect(cartTotals(cart, items, '20', { tax: 10 }))
+      .toEqual({ subtotal: 32500, discountPercent: 20, discount: 6500, tax: 2600, total: 28600 });
   });
   it('keeps every amount in whole rupiah', () => {
     const tea = { ...rice, price: 12000 };
-    expect(cartTotals([{ id: 'a', qty: 1 }], [tea], 258, { tax: 10, maxDiscount: 100 })).toMatchObject({ tax: 1174, total: 12916 });
-    expect(cartTotals([{ id: 'b', qty: 0.5 }], [{ ...ironing, price: 2501 }], 0, { tax: 0, maxDiscount: 100 })).toMatchObject({ subtotal: 1251, total: 1251 });
-    expect(cartTotals([{ id: 'a', qty: 1 }], [{ ...rice, price: 50 }], 0, { tax: 1.15, maxDiscount: 100 }).tax).toBe(1);
+    expect(cartTotals([{ id: 'a', qty: 1 }], [tea], '2.15', { tax: 10 })).toMatchObject({ discount: 258, tax: 1174, total: 12916 });
+    expect(cartTotals([{ id: 'b', qty: 0.5 }], [{ ...ironing, price: 2501 }], 0, { tax: 0 })).toMatchObject({ subtotal: 1251, total: 1251 });
+    expect(cartTotals([{ id: 'a', qty: 1 }], [{ ...rice, price: 50 }], 0, { tax: 1.15 }).tax).toBe(1);
   });
-  it('limits the discount to the configured maximum, including 0%', () => {
-    expect(cartTotals(cart, items, 9999, { tax: 0, maxDiscount: 10 }).discount).toBe(3250);
-    expect(cartTotals(cart, items, 9999, { tax: 0, maxDiscount: 0 }).discount).toBe(0);
+  it('keeps the discount between 0% and 100%, and treats unfinished input as 0%', () => {
+    expect(cartTotals(cart, items, '150', { tax: 10 })).toMatchObject({ discountPercent: 100, discount: 32500, total: 0 });
+    expect(['', '.', '-5'].map(typed => cartTotals(cart, items, typed, { tax: 0 }).discount)).toEqual([0, 0, 0]);
   });
 });
 

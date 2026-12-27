@@ -22,7 +22,7 @@ export default function App() {
   const [business, setBusiness] = useState(null);
   const [data, setData] = useState(null);
   const [cart, setCart] = useState([]);
-  const [discount, setDiscount] = useState(0);
+  const [discountPercent, setDiscountPercent] = useState('');
   const [toast, setToast] = useState(null);
   // On phones the bottom edge holds the navigation and the cart bar.
   const phone = useMediaQuery('(max-width: 899.95px)');
@@ -31,9 +31,9 @@ export default function App() {
   const visit = useRef(0);
 
   const notify = useCallback((text, severity = 'success') => setToast({ text, severity, key: Date.now() }), []);
-  const emptyCart = useCallback(() => { setCart([]); setDiscount(0); }, []);
+  const emptyCart = useCallback(() => { setCart([]); setDiscountPercent(''); }, []);
   // A discount belongs to one customer, so it ends with the cart, however the cart was emptied.
-  useEffect(() => { if (!cart.length) setDiscount(0); }, [cart.length]);
+  useEffect(() => { if (!cart.length) setDiscountPercent(''); }, [cart.length]);
 
   const openBusiness = useCallback(async choice => {
     const current = ++visit.current;
@@ -155,8 +155,8 @@ export default function App() {
   const role = business?.role === 'admin' ? 'admin' : 'cashier';
   const app = useMemo(() => ({
     user, business, data, role, isAdmin: role === 'admin',
-    cart, setCart, discount, setDiscount, emptyCart, notify, refresh, logout, switchBusiness
-  }), [user, business, data, role, cart, discount, emptyCart, notify, refresh, logout, switchBusiness]);
+    cart, setCart, discountPercent, setDiscountPercent, emptyCart, notify, refresh, logout, switchBusiness
+  }), [user, business, data, role, cart, discountPercent, emptyCart, notify, refresh, logout, switchBusiness]);
 
   return (
     <>
