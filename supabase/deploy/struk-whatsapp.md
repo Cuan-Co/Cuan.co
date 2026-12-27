@@ -1,6 +1,6 @@
 # Migrasi dan uji kirim struk WhatsApp
 
-Disusun oleh Ayu Damayanti, 27 Desember 2026. Bagian 1 sampai 3 sudah dijalankan di Supabase pada tanggal itu, dan ketiga belas baris PRASYARAT dan MIGRASI OK. Semua uji di bagian 5 lolos pada hari yang sama. Bagian 6 belum.
+Disusun oleh Ayu Damayanti, 27 Desember 2026. Bagian 1 sampai 3 sudah dijalankan di Supabase pada tanggal itu, dan ketiga belas baris PRASYARAT dan MIGRASI OK. Semua uji di bagian 5 lolos pada hari yang sama. Aplikasinya terbit hari itu juga dari commit 7b80336, dan uji ulang di bagian 6 lolos, termasuk **Salin pesan** di HP.
 
 Kerjakan berurutan. Jangan push ke `main` sebelum bagian 5 lolos, karena setiap push langsung menerbitkan aplikasi.
 
