@@ -6,7 +6,7 @@
 | Author | Ayu Damayanti |
 | Versi | 0.6 |
 | Tanggal | 27 Desember 2026 |
-| Status | Tahap 1 dan 2 terbit pada 27 Desember 2026. Tahap 3 selesai dibangun dan belum terbit. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
+| Status | Tahap 1, 2, dan 3 terbit pada 27 Desember 2026. Uji di HP dan baterai untuk tahap 2 dan 3 belum dilakukan. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
 
 ## 1. Tujuan
 
@@ -339,10 +339,10 @@ Hasil uji tahap 3 pada 27 Desember 2026:
 
 | Uji | Hasil |
 | --- | --- |
-| AT-15 | Lolos di database uji. Belum dicoba di HP pelanggan. |
+| AT-15 | Lolos di database uji. Di aplikasi toko tautan sudah bisa dibuat, dan terhapus saat kirimannya dibatalkan. Pengiriman titik dari HP pelanggan belum dicoba. |
 | AT-18 | Lolos dengan data contoh dan tes backend |
 | FR-08, FR-09, FR-15 | Lolos di database uji atau tes otomatis, dan di aplikasi dengan data contoh |
-| NFR-04, NFR-05, NFR-09 | Lolos di database uji. Pembatasan percobaan bergantung pada header alamat dari Supabase, yang belum diperiksa di proyek toko. |
+| NFR-04, NFR-05, NFR-09 | Lolos di database uji. Di database toko, data lama tidak berubah dan pembatasan percobaan mengenali pemanggil yang memalsukan alamatnya. |
 
 K1 dikonfirmasi pemilik pada 27 Desember 2026: tujuan pelanggan dan posisi kurir. Keputusan lain memakai usulan sampai pemilik mengonfirmasi atau menggantinya.
 
