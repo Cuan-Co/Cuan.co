@@ -24,7 +24,8 @@ import { elapsed, EMPTY_DELIVERY, isFinished, STATUS, toForm, toRecord } from '.
 import { deliveryErrorText } from '../lib/errors.js';
 import { formatDateTime, monthStart, number, today } from '../lib/format.js';
 import { phoneDigits, routeUrl, whatsappUrl } from '../lib/places.js';
-import { hrefFor } from '../lib/routes.js';
+import { hrefFor, useRouteTarget } from '../lib/routes.js';
+import { brand } from '../theme.js';
 
 const TABS = { active: 'Aktif', finished: 'Riwayat' };
 const contents = delivery => delivery.contents || delivery.items.map(line => `${number(line.qty)}x ${line.name}`).join(', ');
@@ -66,12 +67,12 @@ function StatusLine({ delivery }) {
   );
 }
 
-function Delivery({ delivery, people, canManage, isAdmin, busy, onAssign, onStatus, onOpen }) {
+function Delivery({ delivery, marked, people, canManage, isAdmin, busy, onAssign, onStatus, onOpen }) {
   const active = !isFinished(delivery);
   const { status, recipient } = delivery;
   const known = people.some(person => person.id === delivery.courierId);
   return (
-    <Box component="li" id={rowId(delivery.id)} tabIndex={-1} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 240px' }, gap: { xs: 1.5, md: 4 }, p: 2, '& + &': { borderTop: 1, borderColor: 'divider' } }}>
+    <Box component="li" id={rowId(delivery.id)} tabIndex={-1} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 240px' }, gap: { xs: 1.5, md: 4 }, p: 2, bgcolor: marked ? brand.basket : undefined, '& + &': { borderTop: 1, borderColor: 'divider' } }}>
       <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1 }}>
           <Box sx={{ minWidth: 0 }}>
@@ -131,6 +132,8 @@ export default function Deliveries() {
   const [busyId, setBusyId] = useState(null);
   const [open, setOpen] = useState(null);
   const request = useRef(0);
+  const target = useRouteTarget();
+  const shown = useRef('');
   const { from, to } = range;
   const view = tab === 'active' ? tab : `${from} ${to}`;
   const rows = loaded?.view === view ? loaded.rows : null;
@@ -151,6 +154,16 @@ export default function Deliveries() {
     }
   }, [business.id, view, from, to]);
   useEffect(() => { void load(); return () => { request.current += 1; }; }, [load]);
+
+  // Newest deliveries are last in the list, so the one just paid for may be off screen.
+  useEffect(() => {
+    const wanted = shown.current !== target && rows?.find(row => row.number === target);
+    if (!wanted) return;
+    shown.current = target;
+    const row = document.getElementById(rowId(wanted.id));
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'center' });
+  }, [rows, target]);
 
   const run = async (delivery, action, done) => {
     if (busyId) return;
@@ -193,7 +206,7 @@ export default function Deliveries() {
               <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {rows.map(row => (
                   <Delivery
-                    key={row.id} delivery={row} people={people} isAdmin={isAdmin} canManage={isAdmin || row.createdBy === user.id} busy={busyId === row.id}
+                    key={row.id} delivery={row} marked={row.number === target} people={people} isAdmin={isAdmin} canManage={isAdmin || row.createdBy === user.id} busy={busyId === row.id}
                     onAssign={id => run(row, () => backend.assignDelivery(row, id), 'Pengantar disimpan.')}
                     onStatus={status => run(row, () => backend.setDeliveryStatus(row, status), status === 'on_the_way' ? 'Pengiriman dimulai.' : 'Pengiriman kembali menunggu.')}
                     onOpen={(next, target) => setOpen({ kind: next, delivery: target })}

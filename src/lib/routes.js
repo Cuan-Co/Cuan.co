@@ -15,7 +15,8 @@ export const ROUTES = [
 /** `needs` names a setting that is off until the database supports the page. */
 export const allowedRoutes = (role, settings) =>
   ROUTES.filter(route => (role === 'admin' || route.cashier) && (!route.needs || settings[route.needs]));
-export const hrefFor = id => `#/${id}`;
+/** `target` names one record on the page, such as a delivery number. */
+export const hrefFor = (id, target) => (target ? `#/${id}/${target}` : `#/${id}`);
 
 const readHash = () => window.location.hash.replace(/^#\/?/, '');
 const subscribe = callback => {
@@ -23,9 +24,12 @@ const subscribe = callback => {
   return () => window.removeEventListener('hashchange', callback);
 };
 
+/** The record named in the address, or an empty string. */
+export const useRouteTarget = () => useSyncExternalStore(subscribe, readHash).split('/')[1] || '';
+
 /** Current page id. An unknown or forbidden address falls back to the role's first page. */
 export function useRoute(role, settings) {
-  const hash = useSyncExternalStore(subscribe, readHash);
+  const [id] = useSyncExternalStore(subscribe, readHash).split('/');
   const allowed = allowedRoutes(role, settings);
-  return (allowed.find(route => route.id === hash) || allowed[0]).id;
+  return (allowed.find(route => route.id === id) || allowed[0]).id;
 }

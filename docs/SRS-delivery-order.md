@@ -4,7 +4,7 @@
 | --- | --- |
 | Produk | Cuan.Co POS |
 | Author | Ayu Damayanti |
-| Versi | 0.3 |
+| Versi | 0.4 |
 | Tanggal | 27 Desember 2026 |
 | Status | Tahap 1 terbit pada 27 Desember 2026. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
 
@@ -133,6 +133,7 @@ Prioritas: **M** = wajib ada saat tahapnya dirilis, **S** = sebaiknya ada, boleh
 | FR-27 | Tombol telepon dan WhatsApp membuka aplikasi tersebut dengan nomor penerima. Nomor berawalan `0` diubah menjadi `62` untuk WhatsApp. | M |
 | FR-28 | Surat jalan dapat dicetak dan memuat nomor DO, tanggal, pengirim, penerima, alamat, isi dan jumlah, catatan, serta tempat tanda tangan pengantar dan penerima. Harga tidak dicantumkan. | M |
 | FR-29 | Saat menyelesaikan DO, pengantar mengisi nama orang yang menerima. Titik dan waktu penyerahan ikut disimpan jika GPS tersedia. Tanpa GPS, DO tetap dapat diselesaikan. | M |
+| FR-42 | Setelah pesanan "Diantar" dibayar, layar struk menampilkan tombol "Proses pengiriman". Tombol ini membuka halaman Pengiriman pada DO yang baru dibuat dan menandainya. | M |
 
 ### 5.5 Posisi kurir
 

@@ -5,7 +5,6 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import Print from '@mui/icons-material/Print';
 import { useApp } from '../app-context.js';
@@ -67,12 +66,13 @@ export function ReceiptDialog({ sale, justPaid, onClose }) {
       <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="receipt-title">
         <DialogTitle id="receipt-title">{justPaid ? 'Transaksi tersimpan' : 'Struk transaksi'}</DialogTitle>
         <DialogContent sx={{ bgcolor: 'background.default', py: '20px !important' }}>
-          {sale.deliveryNumber && <Typography sx={{ mb: 2 }}>Pengiriman {sale.deliveryNumber} dibuat. <Link href={hrefFor('pengiriman')}>Pilih pengantar</Link></Typography>}
+          {sale.deliveryNumber && <Typography sx={{ mb: 2 }}>Pengiriman {sale.deliveryNumber} dibuat dan menunggu pengantar.</Typography>}
           <ReceiptPaper sx={{ maxWidth: 320, mx: 'auto', px: 2.5, pt: 2.5 }}><Box sx={{ pb: 2 }}><Receipt sale={sale} /></Box></ReceiptPaper>
         </DialogContent>
-        <DialogActions sx={{ pt: '16px !important' }}>
+        <DialogActions disableSpacing sx={{ pt: '16px !important', flexWrap: 'wrap', gap: 1.5, '& > button': { flex: { xs: 1, sm: 'none' }, px: { xs: 1, sm: 2 } } }}>
+          {sale.deliveryNumber && <Button fullWidth variant="contained" href={hrefFor('pengiriman', sale.deliveryNumber)}>Proses pengiriman</Button>}
           <Button startIcon={<Print />} variant={justPaid ? 'outlined' : 'contained'} onClick={() => window.print()}>Cetak struk</Button>
-          <Button variant={justPaid ? 'contained' : 'text'} onClick={onClose}>{justPaid ? 'Transaksi baru' : 'Tutup'}</Button>
+          <Button variant={justPaid && !sale.deliveryNumber ? 'contained' : 'text'} onClick={onClose}>{justPaid ? 'Transaksi baru' : 'Tutup'}</Button>
         </DialogActions>
       </Dialog>
       {createPortal(<div className="print-only" aria-hidden="true"><Receipt sale={sale} /></div>, document.body)}
