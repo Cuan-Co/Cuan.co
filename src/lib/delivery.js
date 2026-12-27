@@ -18,15 +18,13 @@ export function elapsed(date, now = Date.now()) {
 }
 
 export const EMPTY_DELIVERY = {
-  recipient: '', phone: '', address: '', place: '', landmark: '', note: '', contents: '',
-  otherPickup: false, pickupAddress: '', pickupPlace: '', fee: ''
+  recipient: '', phone: '', address: '', place: '', landmark: '', note: '', contents: '', fee: ''
 };
 
 export const toForm = delivery => ({
   ...EMPTY_DELIVERY,
   recipient: delivery.recipient, phone: delivery.phone, address: delivery.address, place: placeText(delivery.place),
-  landmark: delivery.landmark, note: delivery.note, contents: delivery.contents,
-  otherPickup: !!delivery.pickup, pickupAddress: delivery.pickup?.address || '', pickupPlace: placeText(delivery.pickup?.place)
+  landmark: delivery.landmark, note: delivery.note, contents: delivery.contents
 });
 
 /** Problems by field name. `withGoods` is false when nothing from the catalogue is sent. */
@@ -37,10 +35,6 @@ export function formProblems(form, { withGoods, withFee }) {
   if (!form.address.trim()) problems.address = 'Alamat tujuan wajib diisi.';
   if (placeProblem(form.place)) problems.place = placeProblem(form.place);
   if (!withGoods && !form.contents.trim()) problems.contents = 'Terangkan isi kiriman, misalnya 1 dus dokumen.';
-  if (form.otherPickup) {
-    if (!form.pickupAddress.trim()) problems.pickupAddress = 'Alamat titik ambil wajib diisi.';
-    if (placeProblem(form.pickupPlace)) problems.pickupPlace = placeProblem(form.pickupPlace);
-  }
   if (withFee && form.fee === '') problems.fee = 'Isi ongkir. Tulis 0 jika gratis.';
   if (withFee && !withGoods && form.fee !== '' && Number(form.fee) === 0) problems.fee = 'Ongkir wajib lebih dari 0 jika tidak ada barang.';
   return problems;
@@ -49,13 +43,10 @@ export function formProblems(form, { withGoods, withFee }) {
 /** The form in the shape the database functions expect. */
 export function toRecord(form) {
   const place = readPlace(form.place);
-  const pickup = form.otherPickup ? readPlace(form.pickupPlace) : null;
   return {
     recipient_name: form.recipient.trim(), recipient_phone: phoneDigits(form.phone), address: form.address.trim(),
     latitude: place?.lat ?? null, longitude: place?.lng ?? null, map_url: place?.url ?? null,
-    landmark: form.landmark.trim(), note: form.note.trim(), contents: form.contents.trim(),
-    pickup_address: form.otherPickup ? form.pickupAddress.trim() : null,
-    pickup_latitude: pickup?.lat ?? null, pickup_longitude: pickup?.lng ?? null, pickup_map_url: pickup?.url ?? null
+    landmark: form.landmark.trim(), note: form.note.trim(), contents: form.contents.trim()
   };
 }
 
@@ -66,8 +57,6 @@ export const fromRecord = row => ({
   courierId: row.courier_id || '', courierName: row.courier_name || '',
   recipient: row.recipient_name, phone: row.recipient_phone, address: row.address, landmark: row.landmark || '',
   note: row.note || '', contents: row.contents || '', place: placeOf(row.latitude, row.longitude, row.map_url),
-  // Without an address the goods leave from the shop.
-  pickup: row.pickup_address ? { address: row.pickup_address, place: placeOf(row.pickup_latitude, row.pickup_longitude, row.pickup_map_url) } : null,
   reason: row.reason || '', receivedBy: row.received_by || '',
   items: (row.items || []).map(line => ({ name: line.name, qty: Number(line.quantity), unit: line.unit }))
 });

@@ -61,14 +61,11 @@ describe('delivery form', () => {
   it('names what is missing', () => {
     expect(Object.keys(formProblems(EMPTY_DELIVERY, { withGoods: true, withFee: true }))).toEqual(['recipient', 'phone', 'address', 'fee']);
     expect(formProblems(form, { withGoods: true, withFee: true })).toEqual({});
-    expect(Object.keys(formProblems({ ...form, fee: '0', otherPickup: true, pickupPlace: 'x', place: 'x' }, { withGoods: false, withFee: true }))).toEqual(['place', 'contents', 'pickupAddress', 'pickupPlace', 'fee']);
+    expect(Object.keys(formProblems({ ...form, fee: '0', place: 'x' }, { withGoods: false, withFee: true }))).toEqual(['place', 'contents', 'fee']);
     expect(formProblems({ ...form, fee: '0' }, { withGoods: true, withFee: true })).toEqual({});
   });
   it('survives a round trip through the database shape', () => {
-    const full = { ...form, recipient: 'Budi', phone: '081234567890', place: '-6.2, 106.816666', landmark: 'Pagar hijau', note: 'Telepon dulu', contents: 'Dokumen', otherPickup: true, pickupAddress: 'Gudang', pickupPlace: 'https://maps.app.goo.gl/x', fee: '' };
+    const full = { ...form, recipient: 'Budi', phone: '081234567890', place: '-6.2, 106.816666', landmark: 'Pagar hijau', note: 'Telepon dulu', contents: 'Dokumen', fee: '' };
     expect(toForm(fromRecord(toRecord(full)))).toEqual(full);
-  });
-  it('drops the pickup when it is the shop', () => {
-    expect(toRecord({ ...form, pickupAddress: 'Gudang', pickupPlace: '-6, 106' })).toMatchObject({ pickup_address: null, pickup_latitude: null });
   });
 });

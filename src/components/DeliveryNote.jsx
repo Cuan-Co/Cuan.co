@@ -31,7 +31,6 @@ function Note({ delivery }) {
       </Box>
       <TearLine sx={{ my: 1.25 }} />
       <Field label="Pengirim">{[settings.name, settings.receiptAddress, settings.receiptPhone].filter(Boolean).join('\n')}</Field>
-      {delivery.pickup && <Field label="Diambil di">{delivery.pickup.address}</Field>}
       <Field label="Penerima">{[delivery.recipient, delivery.phone, delivery.address, delivery.landmark && `Patokan: ${delivery.landmark}`].filter(Boolean).join('\n')}</Field>
       <TearLine sx={{ my: 1.25 }} />
       <Field label="Isi kiriman">

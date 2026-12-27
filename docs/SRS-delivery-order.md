@@ -4,9 +4,9 @@
 | --- | --- |
 | Produk | Cuan.Co POS |
 | Author | Ayu Damayanti |
-| Versi | 0.2 |
+| Versi | 0.3 |
 | Tanggal | 27 Desember 2026 |
-| Status | Tahap 1 sudah dibangun dan belum diterbitkan. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
+| Status | Tahap 1 terbit pada 27 Desember 2026. K1 sudah dikonfirmasi. K2 sampai K6 masih memakai usulan. |
 
 ## 1. Tujuan
 
@@ -28,7 +28,7 @@ Usaha dapat mencatat pesanan yang diantar, mengetahui lokasi tujuan dan posisi k
 | --- | --- |
 | Delivery order (DO) | Catatan satu pengiriman: penerima, tujuan, isi, kurir, dan statusnya |
 | Titik | Pasangan garis lintang dan bujur, misalnya `-6.200000, 106.816666` |
-| Titik ambil | Tempat kurir mengambil kiriman. Awalnya lokasi usaha. |
+| Titik ambil | Tempat kurir mengambil kiriman. Selalu lokasi usaha. |
 | Titik tujuan | Tempat kiriman diserahkan |
 | Posisi kurir | Titik terakhir yang dikirim HP kurir, beserta waktunya |
 | Pengantar | Anggota usaha yang ditugaskan pada DO. Bisa kurir, kasir, atau admin. |
@@ -42,7 +42,7 @@ Usaha dapat mencatat pesanan yang diantar, mengetahui lokasi tujuan dan posisi k
 - Pesanan "Diantar" di Kasir, dengan data penerima dan ongkir
 - Pengiriman tanpa barang dari katalog, untuk pelanggan yang hanya memakai jasa kirim
 - Halaman Pengiriman, status, dan riwayatnya
-- Titik tujuan, titik ambil, dan tombol ke Google Maps
+- Titik tujuan, titik lokasi usaha, dan tombol ke Google Maps
 - Peran kurir dan halaman tugasnya
 - Posisi kurir selama mengantar
 - Surat jalan
@@ -51,6 +51,7 @@ Usaha dapat mencatat pesanan yang diantar, mengetahui lokasi tujuan dan posisi k
 **Tidak termasuk pada versi ini**
 
 - Bayar di tempat (COD), lihat K2
+- Pengambilan kiriman dari alamat selain toko, dihapus atas permintaan pemilik
 - Ongkir otomatis berdasarkan jarak atau wilayah
 - Pengurutan rute untuk banyak tujuan
 - Pemesanan ke ekspedisi atau ojek online
@@ -106,8 +107,8 @@ Prioritas: **M** = wajib ada saat tahapnya dirilis, **S** = sebaiknya ada, boleh
 | FR-11 | Tautan pendek seperti `maps.app.goo.gl` disimpan sebagai tautan, karena browser tidak dapat membaca koordinat di dalamnya. Tombol Maps tetap berfungsi, tetapi jarak tidak ditampilkan. | M |
 | FR-12 | Hanya tautan `https` dari `maps.app.goo.gl`, `goo.gl/maps`, `maps.google.com`, `www.google.com/maps`, dan `google.com/maps` yang diterima. Tautan lain ditolak dengan pesan: "Tempel tautan dari Google Maps." | M |
 | FR-13 | Tombol "Pakai lokasi saya" mengisi titik dari GPS perangkat dan menampilkan akurasinya. Jika akurasi lebih dari 100 meter, aplikasi meminta pengguna memeriksa titiknya. | M |
-| FR-14 | Admin dapat menyimpan titik lokasi usaha di Pengaturan. Titik ini menjadi titik ambil awal pada setiap DO dan dapat diganti per DO. | M |
-| FR-15 | Jika titik tujuan berjarak lebih dari 50 km dari titik ambil, aplikasi meminta konfirmasi. Lintang dan bujur yang tertukar biasanya menghasilkan jarak sejauh itu. | S |
+| FR-14 | Admin dapat menyimpan titik lokasi usaha di Pengaturan. Titik ini menjadi titik ambil pada setiap DO baru. | M |
+| FR-15 | Jika titik tujuan berjarak lebih dari 50 km dari lokasi usaha, aplikasi meminta konfirmasi. Lintang dan bujur yang tertukar biasanya menghasilkan jarak sejauh itu. | S |
 | FR-16 | Admin atau pembuat DO dapat membuat tautan sekali pakai untuk pelanggan. Pelanggan membukanya tanpa akun, menekan "Kirim lokasi saya", lalu titiknya masuk ke DO. | S |
 | FR-17 | Tautan pada FR-16 hanya menampilkan nama usaha dan nomor DO. Tautan berakhir setelah dipakai, setelah 24 jam, atau saat DO mulai dikirim. | S |
 
@@ -117,7 +118,7 @@ Prioritas: **M** = wajib ada saat tahapnya dirilis, **S** = sebaiknya ada, boleh
 | --- | --- | --- |
 | FR-18 | Tombol "Buka rute di Maps" membuka Google Maps dengan titik tujuan dan navigasi motor (bagian 7). Titik awalnya posisi HP saat itu. | M |
 | FR-19 | Jika DO tidak memiliki titik atau tautan, tombol memakai teks alamat dan keterangannya berbunyi "Dicari dari alamat, periksa titiknya di Maps." | M |
-| FR-20 | Jika titik ambil bukan lokasi usaha, tersedia tombol kedua, "Rute ke titik ambil". | M |
+| FR-20 | Dihapus pada versi 0.3. Kiriman selalu diambil dari toko. | - |
 | FR-21 | Tautan ke Google Maps hanya memuat titik atau alamat. Nama, nomor telepon, dan isi kiriman tidak ikut dikirim. | M |
 
 ### 5.4 Halaman Pengiriman dan status
@@ -313,7 +314,7 @@ Hasil uji tahap 1 pada 27 Desember 2026:
 | AT-10 | Lolos untuk perubahan dari tampilan lama. Belum dicoba dengan dua HP. |
 | AT-17 | Lolos pada tampilan cetak. Belum dicoba di printer. |
 | AT-18 | Lolos dengan data contoh dan tes backend |
-| AT-06 | Belum. Mode motor harus dicoba di HP di Indonesia. |
+| AT-06 | Tujuan dan mode motor benar di Google Maps versi web. Belum dicoba di aplikasi Google Maps di HP. |
 | AT-08, AT-12 sampai AT-16 | Bagian tahap 2 dan 3 |
 
 K1 dikonfirmasi pemilik pada 27 Desember 2026: tujuan pelanggan dan posisi kurir. Keputusan lain memakai usulan sampai pemilik mengonfirmasi atau menggantinya.

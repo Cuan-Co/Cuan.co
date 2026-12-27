@@ -57,7 +57,7 @@ const customer = (n, address, values) => ({ recipient_name: `Pelanggan Contoh ${
 const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 deliver(sell([{ id: 'p1', qty: 2 }, { id: 'p2', qty: 1 }], 'Tunai', 0, 200000, minutesAgo(95), 'u-kasir', 10000), customer(1, 'Jl. Contoh Raya No. 12, RT 03/05', { latitude: -6.2, longitude: 106.816666, landmark: 'Pagar hijau, sebelah warung' }));
 deliver(sell([{ id: 'p6', qty: 3 }], 'QRIS', 0, null, minutesAgo(70), 'u-admin'), customer(2, 'Jl. Contoh Gang 4 No. 8', { note: 'Telepon dulu sebelum sampai' }), { status: 'on_the_way', statusAt: minutesAgo(20), courierId: 'u-kasir', courierName: 'Kasir Contoh' });
-deliver(sell([], 'Tunai', 0, 20000, minutesAgo(180), 'u-admin', 15000), customer(3, 'Jl. Contoh Timur No. 3', { contents: '1 dus dokumen', map_url: 'https://maps.app.goo.gl/contoh', pickup_address: 'Jl. Contoh Barat No. 20', pickup_latitude: -6.21, pickup_longitude: 106.8 }), { status: 'failed', statusAt: minutesAgo(40), courierId: 'u-admin', courierName: 'Admin Contoh', reason: 'Penerima tidak ada' });
+deliver(sell([], 'Tunai', 0, 20000, minutesAgo(180), 'u-admin', 15000), customer(3, 'Jl. Contoh Timur No. 3', { contents: '1 dus dokumen', map_url: 'https://maps.app.goo.gl/contoh' }), { status: 'failed', statusAt: minutesAgo(40), courierId: 'u-admin', courierName: 'Admin Contoh', reason: 'Penerima tidak ada' });
 deliver(sell([{ id: 'p5', qty: 6 }], 'Tunai', 0, 100000, minutesAgo(300), 'u-kasir', 8000), customer(4, 'Jl. Contoh Selatan No. 1'), { status: 'delivered', statusAt: minutesAgo(240), courierId: 'u-kasir', courierName: 'Kasir Contoh', receivedBy: 'Satpam' });
 let expenses = [{ id: id(), date: ago(0, 7), category: 'Operasional', description: 'Kantong plastik', amount: 25000, method: 'Tunai' }, { id: id(), date: ago(3), category: 'Listrik', description: 'Token listrik', amount: 100000, method: 'Non-tunai' }];
 let pending = [{ user_id: 'u-baru', display_name: 'Pendaftar Contoh', email: 'baru@example.test', created_at: ago(1) }];
@@ -192,8 +192,8 @@ const methods = {
   },
   listDeliveryPeople: () => members.map(member => ({ id: member.user_id, name: member.display_name, role: member.role })),
   updateDelivery: (delivery, record) => {
-    const { recipient, phone, address, landmark, note, contents, place, pickup } = fromRecord(record);
-    changeDelivery(delivery, { recipient, phone, address, landmark, note, contents, place, pickup });
+    const { recipient, phone, address, landmark, note, contents, place } = fromRecord(record);
+    changeDelivery(delivery, { recipient, phone, address, landmark, note, contents, place });
   },
   assignDelivery: (delivery, userId) => { changeDelivery(delivery, { courierId: userId, courierName: members.find(member => member.user_id === userId).display_name }); },
   setDeliveryStatus: (delivery, status, { reason = '', receivedBy = '' } = {}) => { changeDelivery(delivery, { status, reason, receivedBy, statusAt: new Date().toISOString() }); },

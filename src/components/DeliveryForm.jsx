@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -63,13 +61,6 @@ export default function DeliveryForm({ title, submitLabel, initial, hasGoods, wi
           {text('landmark', 'Patokan (opsional)', 200)}
           {text('note', 'Catatan untuk pengantar (opsional)', 300, { multiline: true })}
           {!hasGoods && text('contents', 'Isi kiriman', 300, { required: strict }, 'Wajib jika tidak ada barang dari katalog, misalnya 1 dus dokumen.')}
-          <FormControlLabel sx={{ minHeight: 44 }} control={<Checkbox checked={form.otherPickup} onChange={event => set('otherPickup')(event.target.checked)} />} label="Ambil kiriman dari alamat lain, bukan toko" />
-          {form.otherPickup && (
-            <>
-              {text('pickupAddress', 'Alamat titik ambil', 300, { required: true, multiline: true, minRows: 2 })}
-              <PlaceField label="Titik ambil (opsional)" name="pickupPlace" value={form.pickupPlace} onChange={set('pickupPlace')} />
-            </>
-          )}
           {withFee && <MoneyField required label="Ongkos kirim" value={form.fee} onChange={set('fee')} {...shown('fee', 'Tulis 0 untuk gratis ongkir. Diskon tidak memotong ongkir.')} />}
         </Stack>
         {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}

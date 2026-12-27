@@ -55,7 +55,7 @@ it('sends an order that is delivered to its own function, and reads deliveries b
   expect(requests[0].body).toEqual({ p_business_id: 'b1', p_lines: [], p_discount: 0, p_payment_method: 'cash', p_amount_received: 15000, p_delivery_fee: 15000, p_delivery: { address: 'Jl. A' } });
   const [delivery] = await backend.listDeliveries('b1');
   expect(requests[1].body).toEqual({ p_business_id: 'b1', p_from: null, p_to: null });
-  expect(delivery).toMatchObject({ number: 'DO-1', place: { lat: -6.2, lng: 106.8 }, pickup: null, items: [{ name: 'Teh', qty: 2 }] });
+  expect(delivery).toMatchObject({ number: 'DO-1', place: { lat: -6.2, lng: 106.8 }, items: [{ name: 'Teh', qty: 2 }] });
   await backend.setDeliveryStatus(delivery, 'delivered', { receivedBy: 'Budi' });
   expect(requests[2].body).toMatchObject({ p_delivery_id: 'd1', p_version: 3, p_status: 'delivered', p_received_by: 'Budi', p_latitude: null });
 });

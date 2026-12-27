@@ -83,16 +83,12 @@ function Delivery({ delivery, people, canManage, isAdmin, busy, onAssign, onStat
         <Box sx={{ whiteSpace: 'pre-line' }}>{delivery.address}</Box>
         {delivery.landmark && <Box sx={{ color: 'text.secondary' }}>Patokan: {delivery.landmark}</Box>}
         {delivery.note && <Box sx={{ color: 'text.secondary' }}>Catatan: {delivery.note}</Box>}
-        {delivery.pickup && <Box sx={{ color: 'text.secondary' }}>Ambil di: {delivery.pickup.address}</Box>}
         <Box sx={{ mt: 1, fontSize: '0.875rem' }}>{contents(delivery)}</Box>
         <Box sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>{delivery.number}, dibuat {delivery.creatorName || 'pengguna lama'} {formatDateTime(delivery.createdAt)}</Box>
         {active && (
           <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
             <Box>
-              <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1 }}>
-                <Button variant="outlined" startIcon={<DirectionsOutlined />} href={routeUrl(delivery.place, delivery.address)} {...outside}>Buka rute di Maps</Button>
-                {delivery.pickup && <Button variant="outlined" href={routeUrl(delivery.pickup.place, delivery.pickup.address)} {...outside}>Rute ke titik ambil</Button>}
-              </Stack>
+              <Button variant="outlined" startIcon={<DirectionsOutlined />} href={routeUrl(delivery.place, delivery.address)} sx={{ width: { xs: '100%', sm: 'auto' } }} {...outside}>Buka rute di Maps</Button>
               {!delivery.place && <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>Dicari dari alamat, periksa titiknya di Maps.</Typography>}
             </Box>
             <Stack direction="row" sx={{ gap: 1, '& > a': { flex: { xs: 1, sm: 'none' } } }}>
